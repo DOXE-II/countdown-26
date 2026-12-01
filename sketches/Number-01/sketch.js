@@ -24,7 +24,7 @@ const curseur = {
 const troupeau = [];
 for (let i = 0; i < 20; i++) {
   troupeau.push({
-    x: math.map(Math.random(), 0, 1, -700, -400),
+    x: math.map(Math.random(), 0, 1, -1500, -1000),
     y: math.map(Math.random(), 0, 1, -300, -100),
     vx: 0,
     vy: 0,
@@ -37,9 +37,9 @@ const espacement = 30;
 const murs = [];
 
 function planterLigne(x1, y1, x2, y2) {
-  const longueur = math.dist(x1, y1, x2, y2)
-  const nbPiquets = Math.round(longueur / espacement)
-  
+  const longueur = math.dist(x1, y1, x2, y2);
+  const nbPiquets = Math.round(longueur / espacement);
+
   for (let i = 0; i < nbPiquets; i++) {
     const t = i / (nbPiquets - 1);
     murs.push({
@@ -52,11 +52,11 @@ function planterLigne(x1, y1, x2, y2) {
 }
 
 // Clôture : une ligne par segment du contour (pas les portes)
-planterLigne(-250, -348, 10, -529);   // diagonale du drapeau
-planterLigne(10, -529, 103, -529);    // haut du 1
-planterLigne(103, -529, 103, 420);    // côté droit de la tige
-planterLigne(-25, 420, -25, -254);    // côté gauche de la tige
-planterLigne(-25, -254, -250, -254);  // dessous du drapeau
+planterLigne(-250, -348, 10, -529); // diagonale du drapeau
+planterLigne(10, -529, 103, -529); // haut du 1
+planterLigne(103, -529, 103, 420); // côté droit de la tige
+planterLigne(-25, 420, -25, -254); // côté gauche de la tige
+planterLigne(-25, -254, -250, -254); // dessous du drapeau
 
 // ─── PIQUETS DES PORTES ───
 // Comme planterLigne, mais dans un enclos à part (piquetsPortes),
@@ -93,6 +93,8 @@ const portes = [
     angle: 0,
     tenue: false,
     couleur: "purple",
+    angleMin: math.toRadian(-170),
+    angleMax: math.toRadian(0),
   },
   {
     nom: "bas",
@@ -103,6 +105,8 @@ const portes = [
     angle: 0,
     tenue: false,
     couleur: "green",
+    angleMin: math.toRadian(0),
+    angleMax: math.toRadian(170),
   },
 ];
 
@@ -112,6 +116,9 @@ function placerBout(porte) {
   porte.boutX = porte.charniereX + porte.longueur * Math.cos(direction);
   porte.boutY = porte.charniereY + porte.longueur * Math.sin(direction);
 }
+
+const courant = 0.05
+
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
@@ -154,22 +161,25 @@ function update(dt) {
   for (const porte of portes) {
     // Où est la poignée en ce moment ?
     placerBout(porte);
-    if (input.isDown() && math.dist(porte.boutX, porte.boutY, curseur.x, curseur.y) < 50) {
+    if (
+      input.isDown() &&
+      math.dist(porte.boutX, porte.boutY, curseur.x, curseur.y) < 50
+    ) {
       porte.tenue = true;
     }
-    if(!input.isPressed()) {
+    if (!input.isPressed()) {
       porte.tenue = false;
     }
-
-
-    
-
 
     // MOMENT 2 — SUIVRE : tant que la porte est tenue, elle pointe vers la souris
     if (porte.tenue) {
       const dx = curseur.x - porte.charniereX;
       const dy = curseur.y - porte.charniereY;
       porte.angle = Math.atan2(dy, dx) - porte.angleRepos;
+
+      const milieu = (porte.angleMin + porte.angleMax) / 2
+      porte.angle = math.wrap(porte.angle - milieu, Math.PI * 2) + milieu;
+      porte.angle = math.clamp(porte.angle, porte.angleMin, porte.angleMax);
       placerBout(porte);
     }
 
@@ -195,6 +205,8 @@ function update(dt) {
   }
 
   // ─── TROUPEAU : poussée, frein, mouvement, dessin ───
+  let sortis = 0;
+
   for (const mouton of troupeau) {
     const dx = mouton.x - curseur.x;
     const dy = mouton.y - curseur.y;
@@ -216,6 +228,15 @@ function update(dt) {
       }
     }
 
+    if (mouton.y > 420){
+      mouton.vx = mouton.vx + courant;
+    } else if (mouton.x > -25) {
+      mouton.vy = mouton.vy + courant; 
+    } else {
+      mouton.vx = mouton.vx + courant; 
+    }
+
+
     mouton.vx = mouton.vx * 0.96;
     mouton.vy = mouton.vy * 0.96;
 
@@ -229,5 +250,13 @@ function update(dt) {
       mouton.radius * 2 * u,
       mouton.radius * 2 * u,
     );
+
+    if (mouton.x - mouton.radius > x / u) {
+      sortis = sortis + 1;
+    }
+  }
+
+  if (sortis === troupeau.length) {
+    console.log("fini");
   }
 }
