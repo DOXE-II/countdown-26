@@ -29,24 +29,89 @@ for (let i = 0; i < 20; i++) {
     vx: 0,
     vy: 0,
     radius: 20,
-   
   });
 }
 
-const nbPiquets = 50;
+const espacement = 30;
 
 const murs = [];
-for (let i = 0; i < nbPiquets; i++) {
-  const t = i / (nbPiquets - 1);
-  murs.push({
-    x: math.lerp(103, 103, t),
-    y: math.lerp(-529, 420, t),
-    radius: 10,
-    forcePush: 5,
-  });
+
+function planterLigne(x1, y1, x2, y2) {
+  const longueur = math.dist(x1, y1, x2, y2)
+  const nbPiquets = Math.round(longueur / espacement)
+  
+  for (let i = 0; i < nbPiquets; i++) {
+    const t = i / (nbPiquets - 1);
+    murs.push({
+      x: math.lerp(x1, x2, t),
+      y: math.lerp(y1, y2, t),
+      radius: 10,
+      forcePush: 3,
+    });
+  }
 }
 
-let angle = 0;
+// Clôture : une ligne par segment du contour (pas les portes)
+planterLigne(-250, -348, 10, -529);   // diagonale du drapeau
+planterLigne(10, -529, 103, -529);    // haut du 1
+planterLigne(103, -529, 103, 420);    // côté droit de la tige
+planterLigne(-25, 420, -25, -254);    // côté gauche de la tige
+planterLigne(-25, -254, -250, -254);  // dessous du drapeau
+
+// ─── PIQUETS DES PORTES ───
+// Comme planterLigne, mais dans un enclos à part (piquetsPortes),
+// parce qu'il est vidé et replanté à chaque image (les portes tournent)
+let piquetsPortes = [];
+
+function planterPorte(x1, y1, x2, y2) {
+  const longueur = math.dist(x1, y1, x2, y2);
+  const nb = Math.max(2, Math.round(longueur / espacement));
+  for (let i = 0; i < nb; i++) {
+    const t = i / (nb - 1);
+    piquetsPortes.push({
+      x: math.lerp(x1, x2, t),
+      y: math.lerp(y1, y2, t),
+      radius: 10,
+      forcePush: 3,
+    });
+  }
+}
+
+// ─── LES DEUX PORTES (une fiche par porte) ───
+// charniere : le point fixe autour duquel la porte tourne
+// longueur  : la taille de la porte
+// angleRepos: la direction de la porte FERMÉE (-PI/2 = vers le haut, 0 = vers la droite)
+// angle     : de combien elle est ouverte (0 = fermée)
+// tenue     : est-ce que la souris la tient en ce moment ?
+const portes = [
+  {
+    nom: "haut",
+    charniereX: -250,
+    charniereY: -254,
+    longueur: 94,
+    angleRepos: -Math.PI / 2,
+    angle: 0,
+    tenue: false,
+    couleur: "purple",
+  },
+  {
+    nom: "bas",
+    charniereX: -25,
+    charniereY: 420,
+    longueur: 128,
+    angleRepos: 0,
+    angle: 0,
+    tenue: false,
+    couleur: "green",
+  },
+];
+
+// Calcule où est le bout libre (la poignée) d'une porte, selon son angle
+function placerBout(porte) {
+  const direction = porte.angleRepos + porte.angle;
+  porte.boutX = porte.charniereX + porte.longueur * Math.cos(direction);
+  porte.boutY = porte.charniereY + porte.longueur * Math.sin(direction);
+}
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
@@ -83,35 +148,47 @@ function update(dt) {
   ctx.lineTo(-250 * u, -254 * u);
   ctx.stroke();
 
-  // ─── PORTE DU BAS (vert) — fixe pour l'instant ────────
-  ctx.beginPath();
-  ctx.strokeStyle = "green";
-  ctx.moveTo(-25 * u, 420 * u);
-  ctx.lineTo(103 * u, 420 * u);
-  ctx.stroke();
+  // ─── PORTES : attraper, suivre la souris, dessiner, planter les piquets ───
+  piquetsPortes = [];
 
-  // ─── PORTE DU HAUT (violet) — suit la souris ──────────
+  for (const porte of portes) {
+    // Où est la poignée en ce moment ?
+    placerBout(porte);
+    if (input.isDown() && math.dist(porte.boutX, porte.boutY, curseur.x, curseur.y) < 50) {
+      porte.tenue = true;
+    }
+    if(!input.isPressed()) {
+      porte.tenue = false;
+    }
 
-  if (input.isPressed()) {
-    const charniereX = x - 250 * u;
-    const charniereY = y - 254 * u;
-    const dx = input.getX() - charniereX;
-    const dy = input.getY() - charniereY;
-    angle = Math.atan2(dy, dx) + Math.PI / 2;
+
+    
+
+
+    // MOMENT 2 — SUIVRE : tant que la porte est tenue, elle pointe vers la souris
+    if (porte.tenue) {
+      const dx = curseur.x - porte.charniereX;
+      const dy = curseur.y - porte.charniereY;
+      porte.angle = Math.atan2(dy, dx) - porte.angleRepos;
+      placerBout(porte);
+    }
+
+    // Dessin de la porte : de la charnière jusqu'au bout
+    ctx.beginPath();
+    ctx.strokeStyle = porte.couleur;
+    ctx.moveTo(porte.charniereX * u, porte.charniereY * u);
+    ctx.lineTo(porte.boutX * u, porte.boutY * u);
+    ctx.stroke();
+
+    // Piquets de la porte, de la charnière jusqu'au bout
+    planterPorte(porte.charniereX, porte.charniereY, porte.boutX, porte.boutY);
   }
 
-  ctx.save();
-  ctx.strokeStyle = "purple";
-  ctx.translate(-250 * u, -254 * u);
-  ctx.rotate(angle);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, -94 * u);
-  ctx.stroke();
-  ctx.restore();
+  // Toute la clôture = piquets fixes + piquets des portes
+  const clotures = murs.concat(piquetsPortes);
 
   // PIQUETS ---------------
-  for (const piquet of murs) {
+  for (const piquet of clotures) {
     ctx.beginPath();
     ctx.arc(piquet.x * u, piquet.y * u, piquet.radius * u, 0, Math.PI * 2);
     ctx.stroke();
@@ -128,7 +205,7 @@ function update(dt) {
       mouton.vy = mouton.vy + (dy / distance) * curseur.forcePush;
     }
 
-    for (const piquet of murs) {
+    for (const piquet of clotures) {
       const dx = mouton.x - piquet.x;
       const dy = mouton.y - piquet.y;
       const distance = math.dist(mouton.x, mouton.y, piquet.x, piquet.y);
