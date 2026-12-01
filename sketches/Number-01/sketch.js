@@ -140,10 +140,12 @@ function update(dt) {
 
   if (
     distance < mouton.radius + curseur.radius) {
-      console.log("touché")
-
+    mouton.vx = mouton.vx + dx / distance * curseur.forcePush
+    mouton.vy = mouton.vy + dy / distance * curseur.forcePush 
   }
 
+  mouton.vx = mouton.vx * 0.97
+  mouton.vy = mouton.vy * 0.97
 
   mouton.x = mouton.x + mouton.vx
   mouton.y = mouton.y + mouton.vy
