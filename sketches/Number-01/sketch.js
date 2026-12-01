@@ -29,6 +29,20 @@ for (let i = 0; i < 20; i++) {
     vx: 0,
     vy: 0,
     radius: 20,
+   
+  });
+}
+
+const nbPiquets = 50;
+
+const murs = [];
+for (let i = 0; i < nbPiquets; i++) {
+  const t = i / (nbPiquets - 1);
+  murs.push({
+    x: math.lerp(103, 103, t),
+    y: math.lerp(-529, 420, t),
+    radius: 10,
+    forcePush: 5,
   });
 }
 
@@ -96,6 +110,13 @@ function update(dt) {
   ctx.stroke();
   ctx.restore();
 
+  // PIQUETS ---------------
+  for (const piquet of murs) {
+    ctx.beginPath();
+    ctx.arc(piquet.x * u, piquet.y * u, piquet.radius * u, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   // ─── TROUPEAU : poussée, frein, mouvement, dessin ───
   for (const mouton of troupeau) {
     const dx = mouton.x - curseur.x;
@@ -105,6 +126,17 @@ function update(dt) {
     if (distance < mouton.radius + curseur.radius) {
       mouton.vx = mouton.vx + (dx / distance) * curseur.forcePush;
       mouton.vy = mouton.vy + (dy / distance) * curseur.forcePush;
+    }
+
+    for (const piquet of murs) {
+      const dx = mouton.x - piquet.x;
+      const dy = mouton.y - piquet.y;
+      const distance = math.dist(mouton.x, mouton.y, piquet.x, piquet.y);
+
+      if (distance < mouton.radius + piquet.radius) {
+        mouton.vx = mouton.vx + (dx / distance) * piquet.forcePush;
+        mouton.vy = mouton.vy + (dy / distance) * piquet.forcePush;
+      }
     }
 
     mouton.vx = mouton.vx * 0.96;
