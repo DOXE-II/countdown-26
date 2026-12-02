@@ -34,6 +34,8 @@ const forme1 = [
   { x: -250, y: -254 }, // dessous du drapeau (bout gauche)
 ];
 
+let tire = false;
+
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
   // ─── ÉCRAN : fond blanc, centre, unité, origine au centre ───
@@ -50,6 +52,22 @@ function update(dt) {
   // ─── CURSEUR ───
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
+
+  if (
+    input.isDown() &&
+    math.dist(forme1[3].x, forme1[3].y, curseur.x, curseur.y) < 60
+  ) {
+    tire = true;
+  }
+  if (!input.isPressed()) {
+    tire = false;
+  }
+  if (tire) {
+    forme1[3].x = math.clamp(curseur.x, 103, 503);
+  }
+  else {
+    forme1[3].x = 103;
+  }
 
   // ─── LA MÈRE : dessin du contour ───
   ctx.beginPath();
