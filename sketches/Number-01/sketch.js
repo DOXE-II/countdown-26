@@ -59,6 +59,17 @@ function dessinerUn(u) {
   ctx.stroke();
 }
 
+// fICHE BEBE -------
+const bebe = {
+  x: 60,
+  y: 280,
+}
+
+
+// NE ---------
+let ne = false
+
+
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
@@ -99,24 +110,29 @@ function update(dt) {
   ressort.step(dt)
   forme1[3].x = ressort.position
 
-
-  // ─── CURSEUR : dessin de sa zone ───
-  ctx.beginPath();
-  ctx.strokeStyle = "black";
-  ctx.lineWidth = 1;
-  ctx.arc(curseur.x * u, curseur.y * u, curseur.radius * u, 0, Math.PI * 2);
-  ctx.stroke();
-
+  
   // BEBE-------------
   const progression = math.mapClamped(forme1[3].x, 103, 503, 0, 1)
-    ctx.save();
-    ctx.translate(math.lerp(20, 250, 0.5) * u, math.lerp(300, 400, 0.5) * u);
-    ctx.scale(0.3, 0.3);
-    dessinerUn(u);
-    ctx.restore();
+     if (!ne) {
+    bebe.x = math.lerp(60, 450, progression);
+    bebe.y = math.lerp(280, 180, progression);
+  }
+  ctx.save();
+  ctx.translate(bebe.x * u, bebe.y * u);
+  ctx.scale(0.3, 0.3);
+  dessinerUn(u);
+  ctx.restore();
+  
 
-
+  
   // MERE
   dessinerUn(u);
-
+  
+  
+    // ─── CURSEUR : dessin de sa zone ───
+    ctx.beginPath();
+    ctx.strokeStyle = "black";
+    ctx.lineWidth = 1;
+    ctx.arc(curseur.x * u, curseur.y * u, curseur.radius * u, 0, Math.PI * 2);
+    ctx.stroke();
 }
