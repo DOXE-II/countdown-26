@@ -116,6 +116,9 @@ function update(dt) {
   if (attachees === 0) {
     decalage = decalage + 5;
   }
+  if (-280 + decalage > (x / u)) {
+    console.log("fini");
+  }
 
   // ─── SQUELETTE (le mouton tondu) ───
   ctx.save ();
