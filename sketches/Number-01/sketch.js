@@ -97,7 +97,7 @@ function update(dt) {
   if (!input.isPressed()) {
     tire = false;
   }
-  if (tire) {
+  if (tire && !ne) {
     ressort.target = math.clamp(103 + (curseur.x - 103) * resistance, 103, 503);
     if (Math.random() < 0.01) {
     ressort.velocity = ressort.velocity - 300;
@@ -113,7 +113,10 @@ function update(dt) {
   
   // BEBE-------------
   const progression = math.mapClamped(forme1[3].x, 103, 503, 0, 1)
-     if (!ne) {
+    if (progression > 0.9) {
+      ne = true 
+    } 
+    if (!ne) {
     bebe.x = math.lerp(60, 450, progression);
     bebe.y = math.lerp(280, 180, progression);
   }
