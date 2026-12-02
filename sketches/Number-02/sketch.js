@@ -6,7 +6,6 @@
 
 import { createEngine } from "countdown-engine";
 
-
 const { renderer, input, math, run, finish } = createEngine();
 
 const { ctx, canvas } = renderer;
@@ -39,6 +38,9 @@ const squelette = [
 
 //GRAVITE -----------
 const gravite = 0.3;
+
+//DECALAGE --------
+let decalage = 0;
 
 // ─── LAINE (les touffes posées le long du squelette) ───
 const espacement = 25;
@@ -87,6 +89,7 @@ function update(dt) {
   curseur.y = (input.getY() - y) / u;
 
   // ─── TONTE ───
+  let attachees = 0;
   for (const touffe of laine) {
     const distance = math.dist(touffe.x, touffe.y, curseur.x, curseur.y);
     const dx = touffe.x - curseur.x;
@@ -106,9 +109,17 @@ function update(dt) {
       touffe.x = touffe.x + touffe.vx;
       touffe.y = touffe.y + touffe.vy;
     }
+    if (touffe.isFixed) {
+      attachees = attachees + 1;
+    }
+  }
+  if (attachees === 0) {
+    decalage = decalage + 5;
   }
 
   // ─── SQUELETTE (le mouton tondu) ───
+  ctx.save ();
+  ctx.translate (decalage * u, 0);
   ctx.beginPath();
   ctx.strokeStyle = "black";
   ctx.lineWidth = 6 * u;
@@ -117,6 +128,8 @@ function update(dt) {
     ctx.lineTo(point.x * u, point.y * u);
   }
   ctx.stroke();
+  ctx.restore ();
+
 
   // ─── LAINE : dessin en 2 passes pour l'effet nuage ───
   // Passe 1 : tous les contours, un peu plus grands
