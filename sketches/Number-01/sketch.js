@@ -5,6 +5,7 @@
 // ─── MISE EN PLACE (exécuté une seule fois) ─────────────
 
 import { createEngine } from "countdown-engine";
+import { Spring } from "countdown-utils";
 
 const { renderer, input, math, run, finish } = createEngine();
 
@@ -13,6 +14,12 @@ const { ctx, canvas } = renderer;
 run(update);
 
 // ─── MÉMOIRE (variables qui gardent leur valeur entre les images) ───
+
+const ressort = new Spring ({ 
+  position: 103, 
+  frequency: 2,
+  halfLife: 0.3,
+})
 
 // ─── CURSEUR (la main du berger) ───
 const curseur = {
@@ -35,6 +42,23 @@ const forme1 = [
 ];
 
 let tire = false;
+const resistance = 0.5;
+
+// ─── LA MÈRE : dessin du contour ───
+function dessinerUn(u) {   
+  ctx.beginPath();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 6 * u;
+  ctx.moveTo(forme1[0].x * u, forme1[0].y * u);
+  for (const point of forme1) {
+    ctx.lineTo(point.x * u, point.y * u);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "white";
+  ctx.fill ();
+  ctx.stroke();
+}
+
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
@@ -63,22 +87,18 @@ function update(dt) {
     tire = false;
   }
   if (tire) {
-    forme1[3].x = math.clamp(curseur.x, 103, 503);
+    ressort.target = math.clamp(103 + (curseur.x - 103) * resistance, 103, 503);
+    if (Math.random() < 0.01) {
+    ressort.velocity = ressort.velocity - 300;
+  }
   }
   else {
-    forme1[3].x = 103;
+    ressort.target = 103;
   }
+  
+  ressort.step(dt)
+  forme1[3].x = ressort.position
 
-  // ─── LA MÈRE : dessin du contour ───
-  ctx.beginPath();
-  ctx.strokeStyle = "black";
-  ctx.lineWidth = 6 * u;
-  ctx.moveTo(forme1[0].x * u, forme1[0].y * u);
-  for (const point of forme1) {
-    ctx.lineTo(point.x * u, point.y * u);
-  }
-  ctx.closePath();
-  ctx.stroke();
 
   // ─── CURSEUR : dessin de sa zone ───
   ctx.beginPath();
@@ -86,4 +106,17 @@ function update(dt) {
   ctx.lineWidth = 1;
   ctx.arc(curseur.x * u, curseur.y * u, curseur.radius * u, 0, Math.PI * 2);
   ctx.stroke();
+
+  // BEBE-------------
+  const progression = math.mapClamped(forme1[3].x, 103, 503, 0, 1)
+    ctx.save();
+    ctx.translate(math.lerp(20, 250, 0.5) * u, math.lerp(300, 400, 0.5) * u);
+    ctx.scale(0.3, 0.3);
+    dessinerUn(u);
+    ctx.restore();
+
+
+  // MERE
+  dessinerUn(u);
+
 }
