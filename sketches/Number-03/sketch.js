@@ -14,6 +14,11 @@ run(update);
 
 // ─── MÉMOIRE (variables qui gardent leur valeur entre les images) ───
 
+let camera = 1800;
+
+let temps = 0;
+const marche = 0.05;
+
 const errance = 1;
 
 const curseur = {
@@ -26,7 +31,7 @@ const curseur = {
 const troupeau = [];
 for (let i = 0; i < 20; i++) {
   troupeau.push({
-    x: math.map(Math.random(), 0, 1, -700, -400),
+    x: math.map(Math.random(), 0, 1, -1500, -1000),
     y: math.map(Math.random(), 0, 1, -300, -100),
     vx: 0,
     vy: 0,
@@ -140,8 +145,14 @@ function update(dt) {
   ctx.arc(curseur.x * u, curseur.y * u, curseur.radius * u, 0, Math.PI * 2);
   ctx.stroke();
 
-  // ─── CONTOUR DU 1 (avec deux trous pour les portes) ───
+  temps = temps + dt;
+  if (temps > 1.5) {
+    camera = math.lerp(camera, 0, 0.002);
+  }
 
+  // ─── CONTOUR DU 1 (avec deux trous pour les portes) ───
+  ctx.save();
+  ctx.translate(camera * u, 0);
   ctx.beginPath();
   ctx.strokeStyle = "blue";
   ctx.moveTo(-250 * u, -348 * u);
@@ -205,6 +216,8 @@ function update(dt) {
     ctx.arc(piquet.x * u, piquet.y * u, piquet.radius * u, 0, Math.PI * 2);
     ctx.stroke();
   }
+      ctx.restore();
+
 
   // ─── TROUPEAU : poussée, frein, mouvement, dessin ───
   let sortis = 0;
@@ -241,6 +254,9 @@ function update(dt) {
         mouton.vx = mouton.vx + (dx / distance) * autre.forcePush;
         mouton.vy = mouton.vy + (dy / distance) * autre.forcePush;
       }
+    }
+    if (temps < 3) {
+      mouton.vx = mouton.vx + marche;
     }
 
     // ANCIEN COURANT -------------
