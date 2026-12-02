@@ -6,6 +6,7 @@
 
 import { createEngine } from "countdown-engine";
 
+
 const { renderer, input, math, run, finish } = createEngine();
 
 const { ctx, canvas } = renderer;
@@ -19,7 +20,7 @@ const curseur = {
   x: 0,
   y: 0,
   radius: 60,
-  forcePush: 2,
+  forcePush: 8,
 };
 
 // ─── SQUELETTE DU 2 (le mouton tondu, sous la laine) ───
@@ -85,12 +86,17 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
-  // ─── TONTE (À FAIRE) ───
+  // ─── TONTE ───
   for (const touffe of laine) {
     const distance = math.dist(touffe.x, touffe.y, curseur.x, curseur.y);
+    const dx = touffe.x - curseur.x;
+    const dy = touffe.y - curseur.y;
     if (distance < touffe.radius + curseur.radius) {
       if (input.isPressed() && touffe.isFixed) {
         touffe.isFixed = false;
+
+        touffe.vx = touffe.vx + (dx / distance) * curseur.forcePush;
+        touffe.vy = touffe.vy + (dy / distance) * curseur.forcePush;
       }
     }
     if (!touffe.isFixed) {
@@ -101,12 +107,6 @@ function update(dt) {
       touffe.y = touffe.y + touffe.vy;
     }
   }
-
-  // 1. Si je clique ET que le curseur touche une touffe encore attachée (isFixed),
-  //    la touffe se détache (isFixed devient false) et reçoit une poussée
-  //    (même test de proximité que la poussée des moutons dans le 1)
-  // 2. Les touffes détachées tombent (gravité), freinent et bougent
-  // 3. Compter les touffes sorties de l'écran → quand toutes sont parties : fin
 
   // ─── SQUELETTE (le mouton tondu) ───
   ctx.beginPath();
