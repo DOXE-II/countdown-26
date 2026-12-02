@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════
-//  COUNTDOWN — CHIFFRE 1 : le berger fait passer ses moutons
+//  COUNTDOWN — CHIFFRE 2 : le berger tond le mouton
 // ═══════════════════════════════════════════════════════
 
 // ─── MISE EN PLACE (exécuté une seule fois) ─────────────
@@ -14,6 +14,7 @@ run(update);
 
 // ─── MÉMOIRE (variables qui gardent leur valeur entre les images) ───
 
+// ─── CURSEUR (la tondeuse) ───
 const curseur = {
   x: 0,
   y: 0,
@@ -21,108 +22,58 @@ const curseur = {
   forcePush: 2,
 };
 
-const troupeau = [];
-for (let i = 0; i < 20; i++) {
-  troupeau.push({
-    x: math.map(Math.random(), 0, 1, -1500, -1000),
-    y: math.map(Math.random(), 0, 1, -300, -100),
-    vx: 0,
-    vy: 0,
-    radius: 20,
-  });
-}
-
-const espacement = 30;
-
-const murs = [];
-
-function planterLigne(x1, y1, x2, y2) {
-  const longueur = math.dist(x1, y1, x2, y2);
-  const nbPiquets = Math.round(longueur / espacement);
-
-  for (let i = 0; i < nbPiquets; i++) {
-    const t = i / (nbPiquets - 1);
-    murs.push({
-      x: math.lerp(x1, x2, t),
-      y: math.lerp(y1, y2, t),
-      radius: 10,
-      forcePush: 3,
-    });
-  }
-}
-
-// Clôture : une ligne par segment du contour (pas les portes)
-planterLigne(-250, -348, 10, -529); // diagonale du drapeau
-planterLigne(10, -529, 103, -529); // haut du 1
-planterLigne(103, -529, 103, 420); // côté droit de la tige
-planterLigne(-25, 420, -25, -254); // côté gauche de la tige
-planterLigne(-25, -254, -250, -254); // dessous du drapeau
-
-// ─── PIQUETS DES PORTES ───
-// Comme planterLigne, mais dans un enclos à part (piquetsPortes),
-// parce qu'il est vidé et replanté à chaque image (les portes tournent)
-let piquetsPortes = [];
-
-function planterPorte(x1, y1, x2, y2) {
-  const longueur = math.dist(x1, y1, x2, y2);
-  const nb = Math.max(2, Math.round(longueur / espacement));
-  for (let i = 0; i < nb; i++) {
-    const t = i / (nb - 1);
-    piquetsPortes.push({
-      x: math.lerp(x1, x2, t),
-      y: math.lerp(y1, y2, t),
-      radius: 10,
-      forcePush: 3,
-    });
-  }
-}
-
-// ─── LES DEUX PORTES (une fiche par porte) ───
-// charniere : le point fixe autour duquel la porte tourne
-// longueur  : la taille de la porte
-// angleRepos: la direction de la porte FERMÉE (-PI/2 = vers le haut, 0 = vers la droite)
-// angle     : de combien elle est ouverte (0 = fermée)
-// tenue     : est-ce que la souris la tient en ce moment ?
-const portes = [
-  {
-    nom: "haut",
-    charniereX: -250,
-    charniereY: -254,
-    longueur: 94,
-    angleRepos: -Math.PI / 2,
-    angle: 0,
-    tenue: false,
-    couleur: "purple",
-    angleMin: math.toRadian(-170),
-    angleMax: math.toRadian(0),
-  },
-  {
-    nom: "bas",
-    charniereX: -25,
-    charniereY: 420,
-    longueur: 128,
-    angleRepos: 0,
-    angle: 0,
-    tenue: false,
-    couleur: "green",
-    angleMin: math.toRadian(0),
-    angleMax: math.toRadian(170),
-  },
+// ─── SQUELETTE DU 2 (le mouton tondu, sous la laine) ───
+// Les points du tracé du 2, dans l'ordre, en unités depuis le centre
+const squelette = [
+  { x: -280, y: -300 },
+  { x: -230, y: -430 },
+  { x: -100, y: -500 },
+  { x: 60, y: -500 },
+  { x: 190, y: -430 },
+  { x: 240, y: -300 },
+  { x: 190, y: -170 },
+  { x: -280, y: 380 },
+  { x: 300, y: 380 },
 ];
 
-// Calcule où est le bout libre (la poignée) d'une porte, selon son angle
-function placerBout(porte) {
-  const direction = porte.angleRepos + porte.angle;
-  porte.boutX = porte.charniereX + porte.longueur * Math.cos(direction);
-  porte.boutY = porte.charniereY + porte.longueur * Math.sin(direction);
+//GRAVITE -----------
+const gravite = 0.3;
+
+// ─── LAINE (les touffes posées le long du squelette) ───
+const espacement = 25;
+
+const laine = [];
+
+function poserLaine(x1, y1, x2, y2) {
+  const longueur = math.dist(x1, y1, x2, y2);
+  const nbTouffes = Math.round(longueur / espacement);
+
+  for (let i = 0; i < nbTouffes; i++) {
+    const t = i / nbTouffes;
+    laine.push({
+      x: math.lerp(x1, x2, t) + math.map(Math.random(), 0, 1, -25, 25),
+      y: math.lerp(y1, y2, t) + math.map(Math.random(), 0, 1, -25, 25),
+      vx: 0,
+      vy: 0,
+      radius: math.map(Math.random(), 0, 1, 30, 50),
+      isFixed: true,
+    });
+  }
 }
 
-const courant = 0.05
-
+// Une ligne de laine entre chaque point du squelette et le suivant
+for (let i = 0; i < squelette.length - 1; i++) {
+  const a = squelette[i];
+  const b = squelette[i + 1];
+  poserLaine(a.x, a.y, b.x, b.y);
+}
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
-  // ─── ÉCRAN : centre, unité, origine au centre ───
+  // ─── ÉCRAN : fond blanc, centre, unité, origine au centre ───
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   const x = canvas.width / 2;
   const y = canvas.height / 2;
 
@@ -134,129 +85,65 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
-  ctx.beginPath();
-  ctx.arc(curseur.x * u, curseur.y * u, curseur.radius * u, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // ─── CONTOUR DU 1 (avec deux trous pour les portes) ───
-
-  ctx.beginPath();
-  ctx.strokeStyle = "blue";
-  ctx.moveTo(-250 * u, -348 * u);
-  ctx.lineTo(10 * u, -529 * u);
-  ctx.lineTo(103 * u, -529 * u);
-  ctx.lineTo(103 * u, 420 * u);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.strokeStyle = "red";
-  ctx.moveTo(-25 * u, 420 * u);
-  ctx.lineTo(-25 * u, -254 * u);
-  ctx.lineTo(-250 * u, -254 * u);
-  ctx.stroke();
-
-  // ─── PORTES : attraper, suivre la souris, dessiner, planter les piquets ───
-  piquetsPortes = [];
-
-  for (const porte of portes) {
-    // Où est la poignée en ce moment ?
-    placerBout(porte);
-    if (
-      input.isDown() &&
-      math.dist(porte.boutX, porte.boutY, curseur.x, curseur.y) < 50
-    ) {
-      porte.tenue = true;
-    }
-    if (!input.isPressed()) {
-      porte.tenue = false;
-    }
-
-    // MOMENT 2 — SUIVRE : tant que la porte est tenue, elle pointe vers la souris
-    if (porte.tenue) {
-      const dx = curseur.x - porte.charniereX;
-      const dy = curseur.y - porte.charniereY;
-      porte.angle = Math.atan2(dy, dx) - porte.angleRepos;
-
-      const milieu = (porte.angleMin + porte.angleMax) / 2
-      porte.angle = math.wrap(porte.angle - milieu, Math.PI * 2) + milieu;
-      porte.angle = math.clamp(porte.angle, porte.angleMin, porte.angleMax);
-      placerBout(porte);
-    }
-
-    // Dessin de la porte : de la charnière jusqu'au bout
-    ctx.beginPath();
-    ctx.strokeStyle = porte.couleur;
-    ctx.moveTo(porte.charniereX * u, porte.charniereY * u);
-    ctx.lineTo(porte.boutX * u, porte.boutY * u);
-    ctx.stroke();
-
-    // Piquets de la porte, de la charnière jusqu'au bout
-    planterPorte(porte.charniereX, porte.charniereY, porte.boutX, porte.boutY);
-  }
-
-  // Toute la clôture = piquets fixes + piquets des portes
-  const clotures = murs.concat(piquetsPortes);
-
-  // PIQUETS ---------------
-  for (const piquet of clotures) {
-    ctx.beginPath();
-    ctx.arc(piquet.x * u, piquet.y * u, piquet.radius * u, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // ─── TROUPEAU : poussée, frein, mouvement, dessin ───
-  let sortis = 0;
-
-  for (const mouton of troupeau) {
-    const dx = mouton.x - curseur.x;
-    const dy = mouton.y - curseur.y;
-    const distance = math.dist(mouton.x, mouton.y, curseur.x, curseur.y);
-
-    if (distance < mouton.radius + curseur.radius) {
-      mouton.vx = mouton.vx + (dx / distance) * curseur.forcePush;
-      mouton.vy = mouton.vy + (dy / distance) * curseur.forcePush;
-    }
-
-    for (const piquet of clotures) {
-      const dx = mouton.x - piquet.x;
-      const dy = mouton.y - piquet.y;
-      const distance = math.dist(mouton.x, mouton.y, piquet.x, piquet.y);
-
-      if (distance < mouton.radius + piquet.radius) {
-        mouton.vx = mouton.vx + (dx / distance) * piquet.forcePush;
-        mouton.vy = mouton.vy + (dy / distance) * piquet.forcePush;
+  // ─── TONTE (À FAIRE) ───
+  for (const touffe of laine) {
+    const distance = math.dist(touffe.x, touffe.y, curseur.x, curseur.y);
+    if (distance < touffe.radius + curseur.radius) {
+      if (input.isPressed() && touffe.isFixed) {
+        touffe.isFixed = false;
       }
     }
-
-    if (mouton.y > 420){
-      mouton.vx = mouton.vx + courant;
-    } else if (mouton.x > -25) {
-      mouton.vy = mouton.vy + courant; 
-    } else {
-      mouton.vx = mouton.vx + courant; 
+    if (!touffe.isFixed) {
+      touffe.vy = touffe.vy + gravite;
+      touffe.vy = touffe.vy * 0.98;
+      touffe.vx = touffe.vx * 0.98;
+      touffe.x = touffe.x + touffe.vx;
+      touffe.y = touffe.y + touffe.vy;
     }
+  }
 
+  // 1. Si je clique ET que le curseur touche une touffe encore attachée (isFixed),
+  //    la touffe se détache (isFixed devient false) et reçoit une poussée
+  //    (même test de proximité que la poussée des moutons dans le 1)
+  // 2. Les touffes détachées tombent (gravité), freinent et bougent
+  // 3. Compter les touffes sorties de l'écran → quand toutes sont parties : fin
 
-    mouton.vx = mouton.vx * 0.96;
-    mouton.vy = mouton.vy * 0.96;
+  // ─── SQUELETTE (le mouton tondu) ───
+  ctx.beginPath();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 6 * u;
+  ctx.moveTo(squelette[0].x * u, squelette[0].y * u);
+  for (const point of squelette) {
+    ctx.lineTo(point.x * u, point.y * u);
+  }
+  ctx.stroke();
 
-    mouton.x = mouton.x + mouton.vx;
-    mouton.y = mouton.y + mouton.vy;
-
-    ctx.fillStyle = "black";
-    ctx.fillRect(
-      (mouton.x - mouton.radius) * u,
-      (mouton.y - mouton.radius) * u,
-      mouton.radius * 2 * u,
-      mouton.radius * 2 * u,
+  // ─── LAINE : dessin en 2 passes pour l'effet nuage ───
+  // Passe 1 : tous les contours, un peu plus grands
+  ctx.fillStyle = "black";
+  for (const touffe of laine) {
+    ctx.beginPath();
+    ctx.arc(
+      touffe.x * u,
+      touffe.y * u,
+      (touffe.radius + 3) * u,
+      0,
+      Math.PI * 2,
     );
-
-    if (mouton.x - mouton.radius > x / u) {
-      sortis = sortis + 1;
-    }
+    ctx.fill();
+  }
+  // Passe 2 : tous les intérieurs blancs, par-dessus
+  ctx.fillStyle = "white";
+  for (const touffe of laine) {
+    ctx.beginPath();
+    ctx.arc(touffe.x * u, touffe.y * u, touffe.radius * u, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  if (sortis === troupeau.length) {
-    console.log("fini");
-  }
+  // ─── CURSEUR : dessin de sa zone ───
+  ctx.beginPath();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 1;
+  ctx.arc(curseur.x * u, curseur.y * u, curseur.radius * u, 0, Math.PI * 2);
+  ctx.stroke();
 }
