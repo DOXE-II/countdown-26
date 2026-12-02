@@ -14,6 +14,8 @@ run(update);
 
 // ─── MÉMOIRE (variables qui gardent leur valeur entre les images) ───
 
+const errance = 1;
+
 const curseur = {
   x: 0,
   y: 0,
@@ -24,11 +26,12 @@ const curseur = {
 const troupeau = [];
 for (let i = 0; i < 20; i++) {
   troupeau.push({
-    x: math.map(Math.random(), 0, 1, -1500, -1000),
+    x: math.map(Math.random(), 0, 1, -700, -400),
     y: math.map(Math.random(), 0, 1, -300, -100),
     vx: 0,
     vy: 0,
     radius: 20,
+    forcePush: 0.5,
   });
 }
 
@@ -117,8 +120,7 @@ function placerBout(porte) {
   porte.boutY = porte.charniereY + porte.longueur * Math.sin(direction);
 }
 
-const courant = 0.05
-
+const courant = 0.05;
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
@@ -177,7 +179,7 @@ function update(dt) {
       const dy = curseur.y - porte.charniereY;
       porte.angle = Math.atan2(dy, dx) - porte.angleRepos;
 
-      const milieu = (porte.angleMin + porte.angleMax) / 2
+      const milieu = (porte.angleMin + porte.angleMax) / 2;
       porte.angle = math.wrap(porte.angle - milieu, Math.PI * 2) + milieu;
       porte.angle = math.clamp(porte.angle, porte.angleMin, porte.angleMax);
       placerBout(porte);
@@ -228,20 +230,45 @@ function update(dt) {
       }
     }
 
-    if (mouton.y > 420){
+    for (const autre of troupeau) {
+      if (autre === mouton) {
+        continue;
+      }
+      const dx = mouton.x - autre.x;
+      const dy = mouton.y - autre.y;
+      const distance = math.dist(mouton.x, mouton.y, autre.x, autre.y);
+      if (distance < mouton.radius + autre.radius) {
+        mouton.vx = mouton.vx + (dx / distance) * autre.forcePush;
+        mouton.vy = mouton.vy + (dy / distance) * autre.forcePush;
+      }
+    }
+
+    // ANCIEN COURANT -------------
+    /*     if (mouton.y > 420){
       mouton.vx = mouton.vx + courant;
     } else if (mouton.x > -25) {
       mouton.vy = mouton.vy + courant; 
     } else {
       mouton.vx = mouton.vx + courant; 
-    }
+    } */
 
+    if (Math.random() < 0.02) {
+      const direction = Math.random() * Math.PI * 2;
+      mouton.vx = mouton.vx + Math.cos(direction) * errance;
+      mouton.vy = mouton.vy + Math.sin(direction) * errance;
+    }
 
     mouton.vx = mouton.vx * 0.96;
     mouton.vy = mouton.vy * 0.96;
 
     mouton.x = mouton.x + mouton.vx;
     mouton.y = mouton.y + mouton.vy;
+
+    mouton.y = math.clamp(
+      mouton.y,
+      -y / u + mouton.radius,
+      y / u - mouton.radius,
+    );
 
     ctx.fillStyle = "black";
     ctx.fillRect(

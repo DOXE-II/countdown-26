@@ -69,6 +69,11 @@ const bebe = {
 // NE ---------
 let ne = false
 
+// ─── SORTIE (après la naissance, la mère et le petit partent à droite) ───
+let attente = 0; // temps écoulé depuis la naissance, en secondes
+let decalage = 0; // de combien la mère est partie vers la droite
+let decalageBebe = 0; // pareil pour le petit, avec un léger retard
+
 
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
@@ -120,8 +125,25 @@ function update(dt) {
     bebe.x = math.lerp(60, 450, progression);
     bebe.y = math.lerp(280, 180, progression);
   }
+
+  // ─── SORTIE ───
+  // Après la naissance : 1 seconde de pause, puis la mère avance vers la droite
+  if (ne) {
+    attente = attente + dt;
+    if (attente > 1) {
+      decalage = decalage + 5;
+    }
+  }
+  // Le petit suit le mouvement de sa mère, avec un léger retard
+  decalageBebe = math.lerp(decalageBebe, decalage, 0.08);
+
+  // Fin : le bord gauche de la mère ET celui du petit ont passé le bord droit
+  if (-250 + decalage > x / u && bebe.x - 75 + decalageBebe > x / u) {
+    console.log("fini");
+  }
+
   ctx.save();
-  ctx.translate(bebe.x * u, bebe.y * u);
+  ctx.translate((bebe.x + decalageBebe) * u, bebe.y * u);
   ctx.scale(0.3, 0.3);
   dessinerUn(u);
   ctx.restore();
@@ -129,7 +151,10 @@ function update(dt) {
 
   
   // MERE
+  ctx.save();
+  ctx.translate(decalage * u, 0);
   dessinerUn(u);
+  ctx.restore();
   
   
     // ─── CURSEUR : dessin de sa zone ───
