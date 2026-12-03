@@ -29,6 +29,7 @@ const corps = {
   rayonX: 300, // demi-largeur de l'ovale
   rayonY: 380, // demi-hauteur de l'ovale
   gonflement: 1, // 1 = taille normale, 2 = deux fois plus gros…
+  gonflementMax: 2.6, // taille du corps quand le biberon est vide
 };
 
 // ─── LA TÊTE ───
@@ -42,6 +43,7 @@ const tete = {
   distance: 110, // du cou au centre de la tête
   rayon: 100,
   distanceBouche: 230, // du cou jusqu'à la bouche
+  boit: false, //le bébé boit ou pas
 };
 
 // ─── LE BIBERON ───
@@ -122,8 +124,12 @@ function dessinerTete(u) {
   ctx.fill();
 
   // la bouche : un petit point rouge pour la repérer
+  let rayonBouche = 10;
+  if (tete.boit) {
+    rayonBouche = 25;
+  }
   ctx.beginPath();
-  ctx.arc(tete.distanceBouche * u, 0, 10 * u, 0, Math.PI * 2);
+  ctx.arc(tete.distanceBouche * u, 0, rayonBouche * u, 0, Math.PI * 2);
   ctx.fillStyle = "red";
   ctx.fill();
 
@@ -183,6 +189,10 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
+  // LAINE GONFLE -----------
+  corps.gonflement = math.map(biberon.lait, 1, 0, 1, corps.gonflementMax);
+  tete.couY = corps.y - corps.rayonY * corps.gonflement;
+
   //TÊTE ---------
   const dx = curseur.x - tete.couX;
   const dy = curseur.y - tete.couY;
@@ -216,8 +226,12 @@ function update(dt) {
   biberon.angle = tete.angle + Math.PI;
 
   // FAIRE BOIRE ---------
-  if (biberon.colle) {
-    biberon.lait = Math.max(biberon.lait - (dt * biberon.vitesseBoire), 0);
+  tete.boit = false;
+  if (biberon.colle && biberon.lait > 0) {
+    tete.boit = true;
+  }
+  if (tete.boit) {
+    biberon.lait = Math.max(biberon.lait - dt * biberon.vitesseBoire, 0);
   }
 
   // ─── DESSIN (de l'arrière vers l'avant) ───
