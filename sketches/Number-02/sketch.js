@@ -52,64 +52,59 @@ const rebond = 44; // hauteur des petits sauts de marche
 const pas = 200; // distance parcourue pendant un pas
 let fini = false;
 
-// ─── LAINE (les touffes posées le long du squelette) ───
-// NOMBRE DE TOUFFES = (longueur du 2 / espacement) × densite
-const espacement = 18; // distance entre deux pas le long du tracé du 2
-const densite = 2; // touffes posées à chaque pas (plus = laine plus remplie)
-const epaisseur = 90; // largeur de laine de chaque côté du tracé (plus = mouton plus épais)
+// ─── ENTRÉE (au début, le mouton arrive par la gauche en marchant) ───
+let entree = null; // décalage du mouton pendant l'arrivée (calculé à la 1re image)
+let arrive = false; // true quand il est à sa place : on peut commencer à tondre
+const freinEntree = 0.02; // plus petit = il ralentit plus tôt avant de s'arrêter
+
+// ─── LAINE : une grosse boule de laine qui cache le 2 ───
+// On tond la boule, et c'est en la tondant qu'on découvre le 2 caché dessous
+const boule = { x: 10, y: -60, rayon: 500 }; // centre et taille de la boule (le 2 est dedans)
+const espacement = 45; // distance entre les touffes (plus petit = plus de touffes)
+const dispersion = 15; // chaque touffe est un peu décalée au hasard (moins "rangé")
 const rayonMin = 25; // la plus petite touffe
 const rayonMax = 85; // la plus grosse touffe
 const rayonCoeur = 45; // taille des touffes posées pile sur le trait (elles cachent le corps)
 
 const laine = [];
 
-function poserLaine(x1, y1, x2, y2) {
-  const longueur = math.dist(x1, y1, x2, y2);
-  const nbTouffes = Math.round(longueur / espacement) * densite;
-  // la direction "sur le côté" du trait (perpendiculaire) : gauche et droite du 2
-  const cote = { x: -(y2 - y1) / longueur, y: (x2 - x1) / longueur };
+function poserTouffe(px, py, rayon, coeur) {
+  laine.push({
+    coeur: coeur, // true = posée sur le trait du 2 (elle tient toute seule)
+    x: px,
+    y: py,
+    vx: 0,
+    vy: 0,
+    radius: rayon,
+    isFixed: true,
+    phase: Math.random() * Math.PI * 2, // pour que chaque touffe flotte différemment
+  });
+}
 
-  for (let i = 0; i < nbTouffes; i++) {
-    const t = Math.random(); // un endroit au hasard le long du trait
-    const decal = math.map(Math.random(), 0, 1, -epaisseur, epaisseur); // à gauche ou à droite
-    laine.push({
-      x: math.lerp(x1, x2, t) + cote.x * decal,
-      y: math.lerp(y1, y2, t) + cote.y * decal,
-      vx: 0,
-      vy: 0,
+// 1. LA BOULE : on remplit un grand rond, comme une grille un peu dérangée
+for (let gx = -boule.rayon; gx <= boule.rayon; gx = gx + espacement) {
+  for (let gy = -boule.rayon; gy <= boule.rayon; gy = gy + espacement) {
+    // on ne garde que les points DANS le rond
+    if (math.dist(0, 0, gx, gy) <= boule.rayon) {
+      const px = boule.x + gx + math.map(Math.random(), 0, 1, -dispersion, dispersion);
+      const py = boule.y + gy + math.map(Math.random(), 0, 1, -dispersion, dispersion);
       // Math.random() au carré : beaucoup de petites touffes, quelques grosses
-      radius: math.map(Math.random() * Math.random(), 0, 1, rayonMin, rayonMax),
-      isFixed: true,
-      phase: Math.random() * Math.PI * 2, // pour que chaque touffe flotte différemment
-    });
+      poserTouffe(px, py, math.map(Math.random() * Math.random(), 0, 1, rayonMin, rayonMax), false);
+    }
   }
 }
 
-// Le cœur de la laine : une rangée de touffes posées pile sur le trait,
-// serrées, pour qu'on ne voie jamais le corps du mouton avant la tonte
-function poserCoeur(x1, y1, x2, y2) {
-  const longueur = math.dist(x1, y1, x2, y2);
-  const nbTouffes = Math.ceil(longueur / (rayonCoeur * 0.8));
-  for (let i = 0; i <= nbTouffes; i++) {
-    const t = i / nbTouffes;
-    laine.push({
-      x: math.lerp(x1, x2, t),
-      y: math.lerp(y1, y2, t),
-      vx: 0,
-      vy: 0,
-      radius: rayonCoeur,
-      isFixed: true,
-      phase: Math.random() * Math.PI * 2,
-    });
-  }
-}
-
-// Une ligne de laine entre chaque point du squelette et le suivant
+// 2. LE CŒUR : des touffes posées pile sur le trait du 2, serrées,
+// pour être sûr qu'on ne voie jamais le corps avant de le tondre
 for (let i = 0; i < squelette.length - 1; i++) {
   const a = squelette[i];
   const b = squelette[i + 1];
-  poserCoeur(a.x, a.y, b.x, b.y);
-  poserLaine(a.x, a.y, b.x, b.y);
+  const longueur = math.dist(a.x, a.y, b.x, b.y);
+  const nbTouffes = Math.ceil(longueur / (rayonCoeur * 0.8));
+  for (let k = 0; k <= nbTouffes; k++) {
+    const t = k / nbTouffes;
+    poserTouffe(math.lerp(a.x, b.x, t), math.lerp(a.y, b.y, t), rayonCoeur, true);
+  }
 }
 
 // ─── FORME DES TOUFFES ───
@@ -186,6 +181,84 @@ for (const touffe of laine) {
   touffe.spin = 0; // vitesse de rotation (0 tant qu'elle est attachée)
 }
 
+// ─── ACCROCHE : la laine doit tenir au 2 ───
+// Une touffe tient si elle touche (par une chaîne de touffes) une touffe du cœur,
+// posée sur le trait du 2. Si on coupe ce qui la reliait au 2, elle tombe.
+const collage = 0.6; // deux touffes se tiennent si elles se chevauchent assez (plus petit = moins collant)
+
+// On cherche une fois pour toutes quelles touffes se touchent (leurs "voisines")
+for (const touffe of laine) {
+  touffe.voisines = [];
+}
+for (let i = 0; i < laine.length; i++) {
+  for (let j = i + 1; j < laine.length; j++) {
+    const a = laine[i];
+    const b = laine[j];
+    if (math.dist(a.x, a.y, b.x, b.y) < (a.radius + b.radius) * collage) {
+      a.voisines.push(b);
+      b.voisines.push(a);
+    }
+  }
+}
+
+// On part des touffes du cœur et on suit les voisines encore attachées :
+// chaque touffe atteinte "tient" (touffe.tient = true)
+function marquerCeQuiTient() {
+  const aVisiter = [];
+  for (const touffe of laine) {
+    touffe.tient = false;
+    if (touffe.isFixed && touffe.coeur) {
+      touffe.tient = true;
+      aVisiter.push(touffe);
+    }
+  }
+  while (aVisiter.length > 0) {
+    const touffe = aVisiter.pop();
+    for (const voisine of touffe.voisines) {
+      if (voisine.isFixed && !voisine.tient) {
+        voisine.tient = true;
+        aVisiter.push(voisine);
+      }
+    }
+  }
+}
+
+// Au départ, certaines petites touffes ne touchent personne (assez pour "tenir").
+// On les relie chacune à la touffe qui tient la plus proche : comme ça,
+// au début, TOUTE la laine est bien accrochée au 2.
+marquerCeQuiTient();
+for (const touffe of laine) {
+  if (touffe.tient) {
+    continue;
+  }
+  let plusProche = null;
+  let distanceMin = Infinity;
+  for (const autre of laine) {
+    if (!autre.tient) {
+      continue;
+    }
+    const d = math.dist(touffe.x, touffe.y, autre.x, autre.y);
+    if (d < distanceMin) {
+      distanceMin = d;
+      plusProche = autre;
+    }
+  }
+  touffe.voisines.push(plusProche);
+  plusProche.voisines.push(touffe);
+}
+
+// Après une coupe : tout ce qui n'est plus relié au 2 tombe
+function verifierAccroche() {
+  marquerCeQuiTient();
+  for (const touffe of laine) {
+    if (touffe.isFixed && !touffe.tient) {
+      touffe.isFixed = false; // décrochée : elle tombe, avec un petit élan au hasard
+      touffe.vx = math.map(Math.random(), 0, 1, -1, 1);
+      touffe.spin = math.map(Math.random(), 0, 1, -tourne, tourne) * 0.5;
+    }
+  }
+}
+
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
 function update(dt) {
   // ─── ÉCRAN : fond blanc, centre, unité, origine au centre ───
@@ -203,8 +276,27 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
+  // ─── ENTRÉE : il marche depuis la gauche, puis ralentit jusqu'à sa place ───
+  if (entree === null) {
+    entree = -x / u - 650; // toute la boule de laine est hors de l'écran
+  }
+  let sautEntree = 0;
+  if (!arrive) {
+    const reste = -entree; // distance qu'il lui reste à parcourir
+    const vitesseEntree = Math.min(vitesseMax, reste * freinEntree + 0.3);
+    entree = entree + vitesseEntree;
+    // les mêmes petits sauts qu'à la sortie, qui s'éteignent quand il s'arrête
+    sautEntree =
+      -Math.abs(Math.sin((entree / pas) * Math.PI)) * rebond * (vitesseEntree / vitesseMax);
+    if (entree >= 0) {
+      entree = 0;
+      arrive = true;
+    }
+  }
+
   // ─── TONTE ───
   let attachees = 0;
+  let coupe = false; // est-ce qu'on a coupé quelque chose à cette image ?
   for (const touffe of laine) {
     const distance = math.dist(touffe.x, touffe.y, curseur.x, curseur.y);
     const dx = touffe.x - curseur.x;
@@ -212,8 +304,9 @@ function update(dt) {
 
     // 1. COUPER : la touffe se détache
     if (distance < touffe.radius + curseur.radius) {
-      if (input.isPressed() && touffe.isFixed) {
+      if (arrive && input.isPressed() && touffe.isFixed) {
         touffe.isFixed = false;
+        coupe = true;
         touffe.spin = math.map(Math.random(), 0, 1, -tourne, tourne); // elle tourne en tombant
         const d0 = Math.max(distance, 1); // évite de diviser par 0 si le curseur est pile au centre
         touffe.vx = touffe.vx + (dx / d0) * curseur.forcePush;
@@ -238,6 +331,11 @@ function update(dt) {
       // elle continue de tomber et finit par sortir de l'écran
     }
   }
+  // ─── ACCROCHE : la laine qui ne tient plus au 2 tombe ───
+  if (coupe) {
+    verifierAccroche();
+  }
+
   // ─── DÉPART : une petite pause tout nu, puis il part en marchant ───
   let saut = 0;
   if (attachees === 0) {
@@ -254,6 +352,10 @@ function update(dt) {
     fini = true;
     finish();
   }
+
+  // Tout le mouton (corps + laine) est décalé pendant l'entrée
+  ctx.save();
+  ctx.translate(entree * u, sautEntree * u);
 
   // ─── SQUELETTE (le mouton tondu) ───
   ctx.save();
@@ -286,6 +388,7 @@ function update(dt) {
   for (const touffe of laine) {
     collerTouffe(touffe, 1, touffe.radius, u);
   }
+  ctx.restore(); // fin du décalage de l'entrée
 
   // ─── CURSEUR : dessin de sa zone ───
   ctx.beginPath();

@@ -74,6 +74,18 @@ let attente = 0; // temps écoulé depuis la naissance, en secondes
 let decalage = 0; // de combien la mère est partie vers la droite
 let decalageBebe = 0; // pareil pour le petit, avec un léger retard
 
+// ─── ENTRÉE (au début, la mère arrive par la gauche, le petit encore dedans) ───
+let entree = null; // décalage de la mère pendant l'arrivée (calculé à la 1re image)
+let arrive = false; // true quand elle est à sa place : on peut commencer à tirer
+
+// ─── MARCHE (les mêmes réglages que le 2 : vitesse et petits sauts) ───
+const vitesseMax = 5; // vitesse de marche (entrée et sortie)
+const acceleration = 0.08; // sortie : plus petit = départ plus doux
+let vitesse = 0; // vitesse actuelle de la mère à la sortie
+const rebond = 44; // hauteur des petits sauts de marche
+const pas = 200; // distance parcourue pendant un pas
+const freinEntree = 0.03; // plus petit = elle ralentit plus tôt avant de s'arrêter
+
 
 
 // ─── BOUCLE D'ANIMATION (rejouée à chaque image) ────────
@@ -93,7 +105,26 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
+  // ─── ENTRÉE : la mère avance depuis la gauche, puis ralentit jusqu'à sa place ───
+  if (entree === null) {
+    entree = -x / u - 150; // la mère est entièrement hors de l'écran
+  }
+  let sautEntree = 0;
+  if (!arrive) {
+    const reste = -entree; // distance qu'il lui reste à parcourir
+    const vitesseEntree = Math.min(vitesseMax, reste * freinEntree + 0.3);
+    entree = entree + vitesseEntree;
+    // petits sauts qui s'éteignent quand elle s'arrête
+    sautEntree =
+      -Math.abs(Math.sin((entree / pas) * Math.PI)) * rebond * (vitesseEntree / vitesseMax);
+    if (entree >= 0) {
+      entree = 0;
+      arrive = true;
+    }
+  }
+
   if (
+    arrive &&
     input.isDown() &&
     math.dist(forme1[3].x, forme1[3].y, curseur.x, curseur.y) < 60
   ) {
@@ -131,11 +162,23 @@ function update(dt) {
   if (ne) {
     attente = attente + dt;
     if (attente > 1) {
-      decalage = decalage + 5;
+      vitesse = Math.min(vitesse + acceleration, vitesseMax);
+      decalage = decalage + vitesse;
     }
   }
   // Le petit suit le mouvement de sa mère, avec un léger retard
   decalageBebe = math.lerp(decalageBebe, decalage, 0.08);
+
+  // Petits sauts de marche à la sortie (chacun à son rythme)
+  let saut = 0;
+  let sautBebe = 0;
+  if (decalage > 0) {
+    saut = -Math.abs(Math.sin((decalage / pas) * Math.PI)) * rebond;
+  }
+  if (decalageBebe > 0.5) {
+    // le petit fait des pas plus courts et des sauts plus petits
+    sautBebe = -Math.abs(Math.sin((decalageBebe / (pas * 0.5)) * Math.PI)) * rebond * 0.5;
+  }
 
   // Fin : le bord gauche de la mère ET celui du petit ont passé le bord droit
   if (-250 + decalage > x / u && bebe.x - 75 + decalageBebe > x / u) {
@@ -143,7 +186,10 @@ function update(dt) {
   }
 
   ctx.save();
-  ctx.translate((bebe.x + decalageBebe) * u, bebe.y * u);
+  ctx.translate(
+    (bebe.x + decalageBebe + entree) * u,
+    (bebe.y + sautEntree + sautBebe) * u,
+  );
   ctx.scale(0.3, 0.3);
   dessinerUn(u);
   ctx.restore();
@@ -152,7 +198,7 @@ function update(dt) {
   
   // MERE
   ctx.save();
-  ctx.translate(decalage * u, 0);
+  ctx.translate((decalage + entree) * u, (saut + sautEntree) * u);
   dessinerUn(u);
   ctx.restore();
   
