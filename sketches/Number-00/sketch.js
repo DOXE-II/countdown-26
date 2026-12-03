@@ -63,6 +63,10 @@ const biberon = {
   vitesseBoire: 0.05, //lait bu par seconde
 };
 
+ let fin = false; // le biberon est vide
+ const vitesseFin = 1.5; // à quel vitesse le bébé gonfle à la fin 
+
+
 // ─── DESSIN : LE CORPS ───
 function dessinerCorps(u) {
   ctx.save();
@@ -190,8 +194,14 @@ function update(dt) {
   curseur.y = (input.getY() - y) / u;
 
   // LAINE GONFLE -----------
-  corps.gonflement = math.map(biberon.lait, 1, 0, 1, corps.gonflementMax);
+  if (fin) {
+    corps.gonflement = corps.gonflement + dt * vitesseFin;
+  }
+  else {
+    corps.gonflement = math.map(biberon.lait, 1, 0, 1, corps.gonflementMax);
+  }
   tete.couY = corps.y - corps.rayonY * corps.gonflement;
+
 
   //TÊTE ---------
   const dx = curseur.x - tete.couX;
@@ -233,10 +243,16 @@ function update(dt) {
   if (tete.boit) {
     biberon.lait = Math.max(biberon.lait - dt * biberon.vitesseBoire, 0);
   }
+  if (biberon.lait === 0) {
+    fin = true;
+  }
 
   // ─── DESSIN (de l'arrière vers l'avant) ───
   // le biberon AVANT la tête : la tête le recouvre → la tétine a l'air d'être dans la bouche
   dessinerCorps(u);
   dessinerBiberon(u);
   dessinerTete(u);
+  if (fin) {
+    dessinerCorps(u);
+  }
 }
