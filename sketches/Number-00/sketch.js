@@ -10,6 +10,8 @@ const { renderer, input, math, run, finish } = createEngine();
 
 const { ctx, canvas } = renderer;
 
+canvas.style.cursor = "none";
+
 run(update);
 
 // ─── MÉMOIRE (variables qui gardent leur valeur entre les images) ───
@@ -163,6 +165,10 @@ function update(dt) {
   // ─── CURSEUR ───
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
+
+  //BIBERON -----------
+  biberon.x = curseur.x;
+  biberon.y = curseur.y;
 
   // ─── DESSIN (de l'arrière vers l'avant) ───
   // le biberon AVANT la tête : la tête le recouvre → la tétine a l'air d'être dans la bouche
