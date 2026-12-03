@@ -32,7 +32,7 @@ const troupeau = [];
 for (let i = 0; i < 20; i++) {
   troupeau.push({
     x: math.map(Math.random(), 0, 1, -1500, -1000),
-    y: math.map(Math.random(), 0, 1, -300, -100),
+    y: math.map(Math.random(), 0, 1, -560, -320),
     vx: 0,
     vy: 0,
     radius: 20,
@@ -59,12 +59,20 @@ function planterLigne(x1, y1, x2, y2) {
   }
 }
 
-// Clôture : une ligne par segment du contour (pas les portes)
-planterLigne(-250, -348, 10, -529); // diagonale du drapeau
-planterLigne(10, -529, 103, -529); // haut du 1
-planterLigne(103, -529, 103, 420); // côté droit de la tige
-planterLigne(-25, 420, -25, -254); // côté gauche de la tige
-planterLigne(-25, -254, -250, -254); // dessous du drapeau
+// Clôture : une ligne par segment du contour du 3 (pas les portes)
+// Trait A : haut du 3, puis côté droit jusqu'à la porte du bas
+planterLigne(-300, -529, 200, -529); // haut du 3
+planterLigne(200, -529, 200, 300); // côté droit (jusqu'à la porte du bas)
+// Trait B : de la charnière du bas, tout l'intérieur, jusqu'à la charnière du haut
+planterLigne(200, 420, -300, 420); // dessous du 3
+planterLigne(-300, 420, -300, 300); // bout gauche de la barre du bas
+planterLigne(-300, 300, 80, 300); // dessus de la barre du bas
+planterLigne(80, 300, 80, 5); // intérieur, partie basse
+planterLigne(80, 5, -150, 5); // dessous du bras du milieu
+planterLigne(-150, 5, -150, -115); // bout gauche du bras du milieu
+planterLigne(-150, -115, 80, -115); // dessus du bras du milieu
+planterLigne(80, -115, 80, -409); // intérieur, partie haute
+planterLigne(80, -409, -300, -409); // dessous de la barre du haut
 
 // ─── PIQUETS DES PORTES ───
 // Comme planterLigne, mais dans un enclos à part (piquetsPortes),
@@ -94,9 +102,9 @@ function planterPorte(x1, y1, x2, y2) {
 const portes = [
   {
     nom: "haut",
-    charniereX: -250,
-    charniereY: -254,
-    longueur: 94,
+    charniereX: -300,
+    charniereY: -409,
+    longueur: 120,
     angleRepos: -Math.PI / 2,
     angle: 0,
     tenue: false,
@@ -106,10 +114,10 @@ const portes = [
   },
   {
     nom: "bas",
-    charniereX: -25,
+    charniereX: 200,
     charniereY: 420,
-    longueur: 128,
-    angleRepos: 0,
+    longueur: 120,
+    angleRepos: -Math.PI / 2,
     angle: 0,
     tenue: false,
     couleur: "green",
@@ -146,26 +154,35 @@ function update(dt) {
   ctx.stroke();
 
   temps = temps + dt;
-  if (temps > 1.5) {
+  if (temps > 3) {
     camera = math.lerp(camera, 0, 0.002);
   }
 
-  // ─── CONTOUR DU 1 (avec deux trous pour les portes) ───
+  // ─── CONTOUR DU 3 (avec deux trous pour les portes) ───
   ctx.save();
   ctx.translate(camera * u, 0);
+
+  // Trait A (bleu) : haut du 3, puis côté droit jusqu'à la porte du bas
   ctx.beginPath();
   ctx.strokeStyle = "blue";
-  ctx.moveTo(-250 * u, -348 * u);
-  ctx.lineTo(10 * u, -529 * u);
-  ctx.lineTo(103 * u, -529 * u);
-  ctx.lineTo(103 * u, 420 * u);
+  ctx.moveTo(-300 * u, -529 * u);
+  ctx.lineTo(200 * u, -529 * u);
+  ctx.lineTo(200 * u, 300 * u);
   ctx.stroke();
 
+  // Trait B (rouge) : de la charnière du bas, tout l'intérieur, jusqu'à la charnière du haut
   ctx.beginPath();
   ctx.strokeStyle = "red";
-  ctx.moveTo(-25 * u, 420 * u);
-  ctx.lineTo(-25 * u, -254 * u);
-  ctx.lineTo(-250 * u, -254 * u);
+  ctx.moveTo(200 * u, 420 * u);
+  ctx.lineTo(-300 * u, 420 * u);
+  ctx.lineTo(-300 * u, 300 * u);
+  ctx.lineTo(80 * u, 300 * u);
+  ctx.lineTo(80 * u, 5 * u);
+  ctx.lineTo(-150 * u, 5 * u);
+  ctx.lineTo(-150 * u, -115 * u);
+  ctx.lineTo(80 * u, -115 * u);
+  ctx.lineTo(80 * u, -409 * u);
+  ctx.lineTo(-300 * u, -409 * u);
   ctx.stroke();
 
   // ─── PORTES : attraper, suivre la souris, dessiner, planter les piquets ───
