@@ -56,6 +56,8 @@ const biberon = {
   lait: 1, // 1 = plein, 0 = vide
   colle: false,
   aimant: 120,
+  arrachement: 300,
+  souplesse: 0.15,
 };
 
 // ─── DESSIN : LE CORPS ───
@@ -199,11 +201,14 @@ function update(dt) {
     biberon.colle = true;
   }
   if (biberon.colle) {
-    biberon.x = boucheX;
-    biberon.y = boucheY;
+    biberon.x = math.lerp(boucheX, curseur.x, biberon.souplesse);
+    biberon.y = math.lerp(boucheY, curseur.y, biberon.souplesse);
   } else {
     biberon.x = curseur.x;
     biberon.y = curseur.y;
+  }
+  if (distance > biberon.arrachement) {
+    biberon.colle = false;
   }
 
   // ORIENTATION BIBERON ---------
