@@ -191,7 +191,12 @@ function update(dt) {
   if (dx < 0) {
     tete.regardeGauche = true;
   }
-  
+
+  const boucheX = tete.couX + Math.cos(tete.angle) * tete.distanceBouche;
+  const boucheY = tete.couY + Math.sin(tete.angle) * tete.distanceBouche;
+
+  // ORIENTATION BIBERON ---------
+  biberon.angle = tete.angle + Math.PI;
 
   // ─── DESSIN (de l'arrière vers l'avant) ───
   // le biberon AVANT la tête : la tête le recouvre → la tétine a l'air d'être dans la bouche
