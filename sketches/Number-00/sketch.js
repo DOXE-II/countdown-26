@@ -58,6 +58,7 @@ const biberon = {
   aimant: 120,
   arrachement: 300,
   souplesse: 0.15,
+  vitesseBoire: 0.05, //lait bu par seconde
 };
 
 // ─── DESSIN : LE CORPS ───
@@ -213,6 +214,11 @@ function update(dt) {
 
   // ORIENTATION BIBERON ---------
   biberon.angle = tete.angle + Math.PI;
+
+  // FAIRE BOIRE ---------
+  if (biberon.colle) {
+    biberon.lait = Math.max(biberon.lait - (dt * biberon.vitesseBoire), 0);
+  }
 
   // ─── DESSIN (de l'arrière vers l'avant) ───
   // le biberon AVANT la tête : la tête le recouvre → la tétine a l'air d'être dans la bouche
