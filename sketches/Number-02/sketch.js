@@ -37,7 +37,7 @@ const squelette = [
 ];
 
 // ─── PHYSIQUE DES TOUFFES ───
-const gravite = 0.1; // chute lente, comme de la laine
+const gravite = 0.2; // chute lente, comme de la laine
 const freinAir = 0.96; // la laine freine beaucoup dans l'air
 const balancement = 0.05; // petit flottement gauche-droite pendant la chute
 const rayonVoisines = 110; // quand on coupe une touffe, ses voisines jusqu'à cette distance bougent
@@ -57,25 +57,53 @@ const pas = 200; // distance parcourue pendant un pas
 let fini = false;
 
 // ─── LAINE (les touffes posées le long du squelette) ───
-const espacement = 25;
+// NOMBRE DE TOUFFES = (longueur du 2 / espacement) × densite
+const espacement = 14; // distance entre deux pas le long du tracé du 2
+const densite = 3; // touffes posées à chaque pas (plus = laine plus remplie)
+const epaisseur = 90; // largeur de laine de chaque côté du tracé (plus = mouton plus épais)
+const rayonMin = 15; // la plus petite touffe
+const rayonMax = 55; // la plus grosse touffe
+const rayonCoeur = 35; // taille des touffes posées pile sur le trait (elles cachent le corps)
 
 const laine = [];
 
 function poserLaine(x1, y1, x2, y2) {
   const longueur = math.dist(x1, y1, x2, y2);
-  const nbTouffes = Math.round(longueur / espacement);
+  const nbTouffes = Math.round(longueur / espacement) * densite;
+  // la direction "sur le côté" du trait (perpendiculaire) : gauche et droite du 2
+  const cote = { x: -(y2 - y1) / longueur, y: (x2 - x1) / longueur };
 
   for (let i = 0; i < nbTouffes; i++) {
-    const t = i / nbTouffes;
+    const t = Math.random(); // un endroit au hasard le long du trait
+    const decal = math.map(Math.random(), 0, 1, -epaisseur, epaisseur); // à gauche ou à droite
     laine.push({
-      x: math.lerp(x1, x2, t) + math.map(Math.random(), 0, 1, -25, 25),
-      y: math.lerp(y1, y2, t) + math.map(Math.random(), 0, 1, -25, 25),
+      x: math.lerp(x1, x2, t) + cote.x * decal,
+      y: math.lerp(y1, y2, t) + cote.y * decal,
       vx: 0,
       vy: 0,
-      radius: math.map(Math.random(), 0, 1, 30, 50),
+      // Math.random() au carré : beaucoup de petites touffes, quelques grosses
+      radius: math.map(Math.random() * Math.random(), 0, 1, rayonMin, rayonMax),
       isFixed: true,
-      auSol: false, // posée par terre (ou sur le tas)
       phase: Math.random() * Math.PI * 2, // pour que chaque touffe flotte différemment
+    });
+  }
+}
+
+// Le cœur de la laine : une rangée de touffes posées pile sur le trait,
+// serrées, pour qu'on ne voie jamais le corps du mouton avant la tonte
+function poserCoeur(x1, y1, x2, y2) {
+  const longueur = math.dist(x1, y1, x2, y2);
+  const nbTouffes = Math.ceil(longueur / (rayonCoeur * 0.8));
+  for (let i = 0; i <= nbTouffes; i++) {
+    const t = i / nbTouffes;
+    laine.push({
+      x: math.lerp(x1, x2, t),
+      y: math.lerp(y1, y2, t),
+      vx: 0,
+      vy: 0,
+      radius: rayonCoeur,
+      isFixed: true,
+      phase: Math.random() * Math.PI * 2,
     });
   }
 }
@@ -84,6 +112,7 @@ function poserLaine(x1, y1, x2, y2) {
 for (let i = 0; i < squelette.length - 1; i++) {
   const a = squelette[i];
   const b = squelette[i + 1];
+  poserCoeur(a.x, a.y, b.x, b.y);
   poserLaine(a.x, a.y, b.x, b.y);
 }
 
@@ -111,7 +140,6 @@ function update(dt) {
   curseur.y = (input.getY() - y) / u;
 
   // ─── TONTE ───
-  const sol = y / u; // le bas de l'écran, en unités
   let attachees = 0;
   for (const touffe of laine) {
     const distance = math.dist(touffe.x, touffe.y, curseur.x, curseur.y);
@@ -149,7 +177,7 @@ function update(dt) {
       touffe.x = touffe.x + touffe.vx;
       touffe.y = touffe.y + touffe.vy;
       attachees = attachees + 1;
-    } else if (!touffe.auSol) {
+    } else {
       // 3. DANS L'AIR : chute lente qui flotte de gauche à droite
       touffe.phase = touffe.phase + 0.05;
       touffe.vy = touffe.vy + gravite;
@@ -158,30 +186,7 @@ function update(dt) {
       touffe.vy = touffe.vy * freinAir;
       touffe.x = touffe.x + touffe.vx;
       touffe.y = touffe.y + touffe.vy;
-
-      // 4. ATTERRIR : sur le sol, ou sur une touffe déjà posée (ça fait un tas)
-      if (touffe.y > sol - touffe.radius * 0.6) {
-        touffe.y = sol - touffe.radius * 0.6;
-        touffe.auSol = true;
-      }
-      for (const autre of laine) {
-        if (autre === touffe || !autre.auSol) {
-          continue;
-        }
-        const d = math.dist(touffe.x, touffe.y, autre.x, autre.y);
-        if (d < (touffe.radius + autre.radius) * 0.7 && touffe.y < autre.y) {
-          const ecart = touffe.x - autre.x;
-          touffe.glisse = (touffe.glisse || 0) + 1; // depuis combien d'images elle glisse
-          if (Math.abs(ecart) < autre.radius * 0.3 || touffe.glisse > 30) {
-            // bien posée dessus : elle reste sur le tas
-            touffe.auSol = true;
-          } else {
-            // posée sur le bord : elle glisse sur le côté (le tas s'étale)
-            touffe.vx = touffe.vx + Math.sign(ecart) * 0.6;
-            touffe.vy = touffe.vy * 0.5;
-          }
-        }
-      }
+      // elle continue de tomber et finit par sortir de l'écran
     }
   }
   // ─── DÉPART : une petite pause tout nu, puis il part en marchant ───
@@ -216,7 +221,7 @@ function update(dt) {
 
 
   // ─── LAINE : dessin en 2 passes pour l'effet nuage ───
-  // Passe 1 : tous les contours, un peu plus grands
+  // Passe 1 : tous les contours noirs, un peu plus grands
   ctx.fillStyle = "black";
   for (const touffe of laine) {
     ctx.beginPath();
@@ -233,7 +238,13 @@ function update(dt) {
   ctx.fillStyle = "white";
   for (const touffe of laine) {
     ctx.beginPath();
-    ctx.arc(touffe.x * u, touffe.y * u, touffe.radius * u, 0, Math.PI * 2);
+    ctx.arc(
+      touffe.x * u,
+      touffe.y * u,
+      touffe.radius * u,
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
   }
 
