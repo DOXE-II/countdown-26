@@ -29,7 +29,7 @@ const corps = {
   rayonX: 300, // demi-largeur de l'ovale
   rayonY: 380, // demi-hauteur de l'ovale
   gonflement: 1, // 1 = taille normale, 2 = deux fois plus gros…
-  gonflementMax: 2.6, // taille du corps quand le biberon est vide
+  gonflementMax: 2, // taille du corps quand le biberon est vide
 };
 
 // ─── LA TÊTE ───
@@ -60,11 +60,11 @@ const biberon = {
   aimant: 120,
   arrachement: 300,
   souplesse: 0.15,
-  vitesseBoire: 0.05, //lait bu par seconde
+  vitesseBoire: 0.2, //lait bu par seconde
 };
 
  let fin = false; // le biberon est vide
- const vitesseFin = 1.5; // à quel vitesse le bébé gonfle à la fin 
+ const vitesseFin = 30; // à quel vitesse le bébé gonfle à la fin 
 
 
 // ─── DESSIN : LE CORPS ───
@@ -79,7 +79,7 @@ function dessinerCorps(u) {
   ctx.strokeStyle = "black";
   ctx.lineWidth = 6 * u;
   ctx.stroke();
-  // le ventre noir (le trou du 0)
+  // le ventre (le trou du 0) : blanc avec un contour noir
   ctx.beginPath();
   ctx.ellipse(
     0,
@@ -90,8 +90,9 @@ function dessinerCorps(u) {
     0,
     Math.PI * 2,
   );
-  ctx.fillStyle = "black";
+  ctx.fillStyle = "white";
   ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -200,7 +201,7 @@ function update(dt) {
   else {
     corps.gonflement = math.map(biberon.lait, 1, 0, 1, corps.gonflementMax);
   }
-  tete.couY = corps.y - corps.rayonY * corps.gonflement;
+  //tete.couY = corps.y - corps.rayonY * corps.gonflement;
 
 
   //TÊTE ---------
