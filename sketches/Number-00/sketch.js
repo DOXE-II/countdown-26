@@ -54,6 +54,8 @@ const biberon = {
   longueur: 260, // longueur du corps du biberon
   largeur: 110,
   lait: 1, // 1 = plein, 0 = vide
+  colle: false,
+  aimant: 120,
 };
 
 // ─── DESSIN : LE CORPS ───
@@ -178,13 +180,9 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
-  //BIBERON -----------
-  biberon.x = curseur.x;
-  biberon.y = curseur.y;
-
   //TÊTE ---------
-  const dx = biberon.x - tete.couX;
-  const dy = biberon.y - tete.couY;
+  const dx = curseur.x - tete.couX;
+  const dy = curseur.y - tete.couY;
   tete.angle = Math.atan2(dy, dx);
 
   tete.regardeGauche = false;
@@ -194,6 +192,19 @@ function update(dt) {
 
   const boucheX = tete.couX + Math.cos(tete.angle) * tete.distanceBouche;
   const boucheY = tete.couY + Math.sin(tete.angle) * tete.distanceBouche;
+
+  //BIBERON -----------
+  const distance = math.dist(curseur.x, curseur.y, boucheX, boucheY);
+  if (distance < biberon.aimant) {
+    biberon.colle = true;
+  }
+  if (biberon.colle) {
+    biberon.x = boucheX;
+    biberon.y = boucheY;
+  } else {
+    biberon.x = curseur.x;
+    biberon.y = curseur.y;
+  }
 
   // ORIENTATION BIBERON ---------
   biberon.angle = tete.angle + Math.PI;
