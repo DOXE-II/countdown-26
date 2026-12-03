@@ -38,6 +38,7 @@ const tete = {
   couX: 0, // le cou : point de rotation de la tête
   couY: -300,
   angle: 0, // direction du regard, en radians (0 = regarde à droite)
+  regardeGauche: false,
   distance: 110, // du cou au centre de la tête
   rayon: 100,
   distanceBouche: 230, // du cou jusqu'à la bouche
@@ -69,7 +70,15 @@ function dessinerCorps(u) {
   ctx.stroke();
   // le ventre noir (le trou du 0)
   ctx.beginPath();
-  ctx.ellipse(0, 0, corps.rayonX * 0.45 * u, corps.rayonY * 0.55 * u, 0, 0, Math.PI * 2);
+  ctx.ellipse(
+    0,
+    0,
+    corps.rayonX * 0.45 * u,
+    corps.rayonY * 0.55 * u,
+    0,
+    0,
+    Math.PI * 2,
+  );
   ctx.fillStyle = "black";
   ctx.fill();
   ctx.restore();
@@ -81,6 +90,9 @@ function dessinerTete(u) {
   ctx.save();
   ctx.translate(tete.couX * u, tete.couY * u);
   ctx.rotate(tete.angle);
+  if (tete.regardeGauche) {
+    ctx.scale(1, -1);
+  }
 
   ctx.fillStyle = "white";
   ctx.strokeStyle = "black";
@@ -169,6 +181,17 @@ function update(dt) {
   //BIBERON -----------
   biberon.x = curseur.x;
   biberon.y = curseur.y;
+
+  //TÊTE ---------
+  const dx = biberon.x - tete.couX;
+  const dy = biberon.y - tete.couY;
+  tete.angle = Math.atan2(dy, dx);
+
+  tete.regardeGauche = false;
+  if (dx < 0) {
+    tete.regardeGauche = true;
+  }
+  
 
   // ─── DESSIN (de l'arrière vers l'avant) ───
   // le biberon AVANT la tête : la tête le recouvre → la tétine a l'air d'être dans la bouche
