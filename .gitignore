@@ -2,3 +2,7 @@
 .idea
 node_modules
 dist
+
+# Fichiers sources (pistes audio d origine, exemples, images de test) : gardés sur l ordi, pas envoyés sur GitHub
+_sources/
+Claude outputs/

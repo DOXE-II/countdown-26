@@ -6,11 +6,50 @@
 
 import { createEngine } from "countdown-engine";
 
-const { renderer, input, math, run, finish } = createEngine();
+const { renderer, input, math, run, finish, audio } = createEngine();
 
 const { ctx, canvas } = renderer;
 
+canvas.style.cursor = "none"; // on cache la flèche : c'est le chien qui la remplace
+
 run(update);
+
+// ─── SONS D'AMBIANCE (en boucle, en arrière-plan, du début à la fin) ───
+// Les 2 fichiers ont été mis au même niveau sonore : on règle juste le dosage ici (0 à 1).
+const volumeForet = 0.45; // la forêt : le fond continu
+const volumeMoutons = 0.5; // les bêlements : par-dessus, plus discrets
+audio.load({ src: "assets/03_Ambiance_Foret.mp3", loop: true }).then((son) => {
+  son.play({ volume: volumeForet });
+});
+audio.load({ src: "assets/03_Ambiance_Moutons.mp3", loop: true }).then((son) => {
+  son.play({ volume: volumeMoutons });
+});
+
+// ─── BRUITAGES ───
+// Les aboiements : 3 vrais aboiements isolés, joués au hasard quand le chien s'approche des moutons.
+// Un aboiement est toujours joué en entier (jamais coupé).
+const aboiements = [];
+for (let i = 1; i <= 3; i++) {
+  audio.load("assets/03_Aboiement_" + i + ".mp3").then((son) => aboiements.push(son));
+}
+const aboiement = {
+  volume: 0.35,
+  distance: 260, // le chien aboie quand un mouton est plus près que ça
+  chance: 0.04, // chance d'aboyer à chaque image (quand il s'approche)
+  pauseMin: 0.5, // silence minimum entre 2 aboiements, en secondes (en plus de la durée de l'aboiement)
+  pauseMax: 1.6,
+  attente: 0, // temps avant de pouvoir aboyer à nouveau
+};
+let ancienneDistanceChien = 9999;
+
+// Le grincement du portail : il grince tant qu'une porte bouge, plus fort si elle bouge vite
+let grincement = null;
+audio.load("assets/03_Portail_Grince.mp3").then((son) => (grincement = son));
+const grince = {
+  volume: 0.5, // volume maximum
+  vitesseMin: 0.4, // vitesse de la porte (radians par seconde) à partir de laquelle elle grince
+  vitessePleine: 3, // à cette vitesse, le grincement est à fond
+};
 
 // ─── MÉMOIRE (variables qui gardent leur valeur entre les images) ───
 
@@ -35,6 +74,7 @@ const instinct = 0.001; // attirance de chaque mouton (dehors) vers le centre du
 const paturage = { x: -600, y: -430, rayon: 240 }; // zone invisible devant l'entrée
 const rappel = 0.04; // force (douce) qui ramène un mouton trop loin dans la zone de pâturage
 const cachette = 0.3; // force qui empêche un mouton dehors d'aller sous ou au-dessus du 3
+const recoin = 0.3; // force qui chasse les moutons du recoin derrière la porte du haut ouverte
 const entree = { x: -230, y: -469, rayon: 380 }; // juste derrière la porte du haut
 const attirance = 0.1; // porte du haut ouverte : un mouton guidé (ou tout près) est attiré vers l'entrée
 const avance = 0.06; // dedans : force qui mène chaque mouton vers sa place dans le 3
@@ -53,6 +93,37 @@ let phase = "pature";
 let vitesseCamera = 0; // vitesse de la caméra qui suit le troupeau
 const vitesseCameraMax = 1.8; // à peu près la vitesse de marche des moutons
 
+// ─── DESSINS DE L'ENCLOS ET DES PORTES ───
+// Les 3 PNG font 2000 × 2000 px et se superposent exactement (même cadrage).
+// Mesuré sur l'image d'exemple : 1 unité = 1.568 px du dessin,
+// et le centre de l'écran (0, 0) tombe sur le pixel (1085.4, 1069.5) du dessin.
+const imageEnclos = new Image();
+imageEnclos.src = "assets/03_Enclos.png";
+const imagePorteHaut = new Image();
+imagePorteHaut.src = "assets/03_Portail_Haut.png";
+const imagePorteBas = new Image();
+imagePorteBas.src = "assets/03_Portail_Bas.png";
+const dessin = { echelle: 1.568, origineX: 1085.4, origineY: 1069.5, taille: 2000 };
+
+// Affiche le gabarit (traits de couleur et piquets invisibles) pour vérifier les collisions
+const afficherGabarit = false;
+
+// ─── LE CHIEN (remplace le curseur, vu de dessus, tête vers la droite) ───
+const imageChien = new Image();
+imageChien.src = "assets/03_Dog.png";
+const tailleChien = 140; // taille du dessin du chien, en unités
+const chien = { x: 0, y: 0, angle: 0 }; // il suit la souris avec un peu de retard
+const suiviChien = 0.25; // à quelle vitesse il rattrape la souris (0 à 1)
+
+// ─── IMAGE DU MOUTON (vu de dessus, tête vers la droite) ───
+const imageMouton = new Image();
+imageMouton.src = "assets/03_Sheep_TopView.png";
+const tailleMouton = 4; // taille du dessin par rapport au radius du mouton (plus grand = plus gros)
+const virage = 0.04; // vitesse à laquelle un mouton se tourne vers où il va (0 à 1)
+const virageMax = 0.035; // il ne tourne jamais plus vite que ça par image (en radians) : rotation calme
+const lissage = 0.06; // sa direction suit sa marche "en moyenne" : les petites bousculades ne le font pas tourner
+const vitesseMinTourne = 0.35; // en dessous de cette vitesse (moyenne), il ne tourne pas
+
 const troupeau = [];
 for (let i = 0; i < 100; i++) {
   troupeau.push({
@@ -61,6 +132,9 @@ for (let i = 0; i < 100; i++) {
     vx: 0,
     vy: 0,
     radius: 20,
+    angle: 0, // direction dans laquelle le mouton regarde (0 = vers la droite)
+    marcheX: 0, // sa marche "moyenne" (lissée), qui décide où il regarde
+    marcheY: 0,
     forcePush: 0.2,
   });
 }
@@ -129,27 +203,37 @@ const portes = [
     nom: "haut",
     // charnière EN HAUT : ouverte, la porte se couche au-dessus de l'entrée
     // et guide le troupeau vers l'intérieur comme un entonnoir
-    charniereX: -300,
-    charniereY: -529,
-    longueur: 120,
+    charniereX: -331, // le rond du haut de la porte dessinée
+    charniereY: -533,
+    longueur: 124,
+    image: imagePorteHaut,
     angleRepos: Math.PI / 2,
     angle: 0,
     tenue: false,
     couleur: "purple",
+    ancienAngle: 0, // pour mesurer à quelle vitesse elle bouge (le grincement)
+    son: null, // le grincement en cours
+    finSon: 0, // quand le grincement en cours sera fini (en secondes)
+    volumeSon: 0,
     angleMin: math.toRadian(0),
-    angleMax: math.toRadian(170),
+    angleMax: math.toRadian(140), // pas plus : sinon la porte passe sur le poteau dessiné
   },
   {
     nom: "bas",
-    charniereX: 200,
-    charniereY: 420,
-    longueur: 120,
+    charniereX: 231, // le rond du bas de la porte dessinée
+    charniereY: 424,
+    longueur: 138,
+    image: imagePorteBas,
     angleRepos: -Math.PI / 2,
     angle: 0,
     tenue: false,
     couleur: "green",
+    ancienAngle: 0,
+    son: null,
+    finSon: 0,
+    volumeSon: 0,
     angleMin: math.toRadian(0),
-    angleMax: math.toRadian(170),
+    angleMax: math.toRadian(140), // pas plus : sinon la porte passe sur le poteau dessiné
   },
 ];
 
@@ -239,9 +323,12 @@ function update(dt) {
   curseur.x = (input.getX() - x) / u;
   curseur.y = (input.getY() - y) / u;
 
-  ctx.beginPath();
-  ctx.arc(curseur.x * u, curseur.y * u, curseur.peur * u, 0, Math.PI * 2);
-  ctx.stroke();
+  if (afficherGabarit) {
+    // la zone de peur des moutons
+    ctx.beginPath();
+    ctx.arc(curseur.x * u, curseur.y * u, curseur.peur * u, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   temps = temps + dt;
 
@@ -260,8 +347,8 @@ function update(dt) {
       mouton.x = mouton.x - vitesseCamera;
     }
 
-    // Le bord droit du 3 (x = 200) a quitté l'écran à gauche → la caméra s'arrête
-    if (200 + camera < -x / u - 50) {
+    // Le bord droit du dessin de l'enclos (x ≈ 345) a quitté l'écran à gauche → la caméra s'arrête
+    if (345 + camera < -x / u - 20) {
       phase = "partir";
     }
   }
@@ -270,6 +357,17 @@ function update(dt) {
   ctx.save();
   ctx.translate(camera * u, 0);
 
+  // Le dessin de l'enclos, placé pour que son pixel "origine" tombe sur (0, 0)
+  const tailleDessin = (dessin.taille / dessin.echelle) * u;
+  ctx.drawImage(
+    imageEnclos,
+    (-dessin.origineX / dessin.echelle) * u,
+    (-dessin.origineY / dessin.echelle) * u,
+    tailleDessin,
+    tailleDessin,
+  );
+
+  if (afficherGabarit) {
   // Trait A (bleu) : haut du 3, puis côté droit jusqu'à la porte du bas
   ctx.beginPath();
   ctx.strokeStyle = "blue";
@@ -292,6 +390,7 @@ function update(dt) {
   ctx.lineTo(80 * u, -409 * u);
   ctx.lineTo(-300 * u, -409 * u);
   ctx.stroke();
+  }
 
   // ─── PORTES : attraper, suivre la souris, dessiner, planter les piquets ───
   piquetsPortes = [];
@@ -321,18 +420,49 @@ function update(dt) {
       placerBout(porte);
     }
 
-    // Une porte lâchée après plus de 45° finit de s'ouvrir toute seule (jusqu'à 160°)
+    // Une porte lâchée après plus de 45° finit de s'ouvrir toute seule (jusqu'à 138°, presque à fond)
     if (!porte.tenue && porte.angle > math.toRadian(45)) {
-      porte.angle = math.lerp(porte.angle, math.toRadian(160), 0.08);
+      porte.angle = math.lerp(porte.angle, math.toRadian(138), 0.08);
       placerBout(porte);
     }
 
-    // Dessin de la porte : de la charnière jusqu'au bout
-    ctx.beginPath();
-    ctx.strokeStyle = porte.couleur;
-    ctx.moveTo(porte.charniereX * u, porte.charniereY * u);
-    ctx.lineTo(porte.boutX * u, porte.boutY * u);
-    ctx.stroke();
+    // GRINCEMENT : plus la porte tourne vite, plus elle grince fort.
+    // On relance le grincement seulement quand le précédent est fini (jamais coupé),
+    // et on baisse doucement son volume quand la porte s'arrête.
+    const vitessePorte = Math.abs(porte.angle - porte.ancienAngle) / Math.max(dt, 0.001);
+    porte.ancienAngle = porte.angle;
+    if (grincement && vitessePorte > grince.vitesseMin && temps > porte.finSon) {
+      const rate = 0.9 + Math.random() * 0.2; // jamais 2 fois exactement le même
+      porte.son = grincement.play({ volume: porte.volumeSon, rate: rate });
+      porte.finSon = temps + grincement.buffer.duration / rate;
+    }
+    const volumeVise = math.mapClamped(vitessePorte, grince.vitesseMin, grince.vitessePleine, 0, grince.volume);
+    porte.volumeSon = math.lerp(porte.volumeSon, volumeVise, volumeVise > porte.volumeSon ? 0.4 : 0.08);
+    if (porte.son) {
+      porte.son.setVolume(porte.volumeSon);
+    }
+
+    // Dessin de la porte : on se place sur la charnière, on tourne de l'angle d'ouverture,
+    // puis on colle le PNG décalé pour que sa charnière dessinée tombe sur (0, 0)
+    ctx.save();
+    ctx.translate(porte.charniereX * u, porte.charniereY * u);
+    ctx.rotate(porte.angle);
+    ctx.drawImage(
+      porte.image,
+      (-dessin.origineX / dessin.echelle - porte.charniereX) * u,
+      (-dessin.origineY / dessin.echelle - porte.charniereY) * u,
+      tailleDessin,
+      tailleDessin,
+    );
+    ctx.restore();
+
+    if (afficherGabarit) {
+      ctx.beginPath();
+      ctx.strokeStyle = porte.couleur;
+      ctx.moveTo(porte.charniereX * u, porte.charniereY * u);
+      ctx.lineTo(porte.boutX * u, porte.boutY * u);
+      ctx.stroke();
+    }
 
     // Piquets de la porte, de la charnière jusqu'au bout
     planterPorte(porte.charniereX, porte.charniereY, porte.boutX, porte.boutY);
@@ -342,10 +472,12 @@ function update(dt) {
   const clotures = murs.concat(piquetsPortes);
 
   // PIQUETS ---------------
-  for (const piquet of clotures) {
-    ctx.beginPath();
-    ctx.arc(piquet.x * u, piquet.y * u, piquet.radius * u, 0, Math.PI * 2);
-    ctx.stroke();
+  if (afficherGabarit) {
+    for (const piquet of clotures) {
+      ctx.beginPath();
+      ctx.arc(piquet.x * u, piquet.y * u, piquet.radius * u, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
       ctx.restore();
 
@@ -480,6 +612,14 @@ function update(dt) {
           mouton.vy = mouton.vy + (ey / de) * attirance;
         }
 
+        // 7e. LE RECOIN : porte du haut ouverte, la zone derrière elle (au-dessus de la porte,
+        // contre le haut du 3) est interdite : on chasse le mouton vers la gauche, hors du recoin
+        const rx = mouton.x - camera;
+        const dansLeRecoin = rx > portes[0].boutX - 40 && rx < -290 && mouton.y < -540;
+        if (entreeOuverte && dansLeRecoin) {
+          mouton.vx = mouton.vx - recoin;
+        }
+
         // 7d. PAS DE CACHETTE : dehors, un mouton ne passe pas sous ni au-dessus du 3
         // (seule la hauteur de la porte reste libre, pour pouvoir entrer)
         const aHauteurDePorte = mouton.y > -529 && mouton.y < -409;
@@ -536,14 +676,28 @@ function update(dt) {
       y / u - mouton.radius,
     );
 
-    // Dessin du mouton
-    ctx.fillStyle = "black";
-    ctx.fillRect(
-      (mouton.x - mouton.radius) * u,
-      (mouton.y - mouton.radius) * u,
-      mouton.radius * 2 * u,
-      mouton.radius * 2 * u,
-    );
+    // Le mouton se tourne vers où il marche (seulement s'il avance vraiment,
+    // sinon il garde sa direction : il ne tourne pas sur lui-même à l'arrêt)
+    // On regarde sa marche "moyenne" (lissée) et pas sa vitesse de l'instant,
+    // sinon chaque petite bousculade le ferait tourner nerveusement
+    mouton.marcheX = math.lerp(mouton.marcheX, mouton.vx, lissage);
+    mouton.marcheY = math.lerp(mouton.marcheY, mouton.vy, lissage);
+    const vitesseMouton = math.dist(0, 0, mouton.marcheX, mouton.marcheY);
+    if (vitesseMouton > vitesseMinTourne) {
+      const cible = Math.atan2(mouton.marcheY, mouton.marcheX);
+      // écart entre l'angle actuel et la cible, ramené entre -PI et PI
+      // (pour tourner par le plus court chemin, jamais faire un tour complet)
+      const ecart = Math.atan2(Math.sin(cible - mouton.angle), Math.cos(cible - mouton.angle));
+      mouton.angle = mouton.angle + math.clamp(ecart * virage, -virageMax, virageMax);
+    }
+
+    // Dessin du mouton : l'image, centrée sur le mouton et tournée
+    const taille = mouton.radius * tailleMouton * u;
+    ctx.save();
+    ctx.translate(mouton.x * u, mouton.y * u);
+    ctx.rotate(mouton.angle);
+    ctx.drawImage(imageMouton, -taille / 2, -taille / 2, taille, taille);
+    ctx.restore();
 
     // Sorti du 3 : le mouton a passé la porte du bas (à droite du 3)
     if (mouton.x - mouton.radius > 200 + camera) {
@@ -553,6 +707,30 @@ function update(dt) {
     if (mouton.x - mouton.radius > x / u) {
       horsEcran = horsEcran + 1;
     }
+  }
+
+  // ─── ABOIEMENTS : le chien aboie quand il s'approche des moutons ───
+  let plusProche = 9999;
+  for (const mouton of troupeau) {
+    plusProche = Math.min(plusProche, math.dist(mouton.x, mouton.y, curseur.x, curseur.y));
+  }
+  const sApproche = plusProche < ancienneDistanceChien - 0.5; // il se rapproche du troupeau
+  ancienneDistanceChien = plusProche;
+  aboiement.attente = aboiement.attente - dt;
+  if (
+    phase !== "fini" &&
+    aboiements.length > 0 &&
+    plusProche < aboiement.distance &&
+    sApproche &&
+    aboiement.attente <= 0 &&
+    Math.random() < aboiement.chance
+  ) {
+    const son = aboiements[Math.floor(Math.random() * aboiements.length)];
+    const rate = 0.92 + Math.random() * 0.16;
+    son.play({ volume: aboiement.volume * (0.8 + Math.random() * 0.2), rate: rate });
+    // on attend la fin de l'aboiement + un petit silence au hasard avant le suivant
+    aboiement.attente =
+      son.buffer.duration / rate + aboiement.pauseMin + Math.random() * (aboiement.pauseMax - aboiement.pauseMin);
   }
 
   // ─── DÉROULEMENT : passer d'une phase à la suivante ───
@@ -576,5 +754,31 @@ function update(dt) {
   if (phase === "partir" && horsEcran === troupeau.length) {
     phase = "fini";
     finish();
+  }
+
+  // ─── LE CHIEN : dessiné en dernier, par-dessus tout ───
+  // Il court vers la souris, et se tourne dans la direction où il court
+  const cdx = curseur.x - chien.x;
+  const cdy = curseur.y - chien.y;
+  if (math.dist(0, 0, cdx, cdy) > 3) {
+    const cible = Math.atan2(cdy, cdx);
+    const ecart = Math.atan2(Math.sin(cible - chien.angle), Math.cos(cible - chien.angle));
+    chien.angle = chien.angle + ecart * 0.15;
+  }
+  chien.x = math.lerp(chien.x, curseur.x, suiviChien);
+  chien.y = math.lerp(chien.y, curseur.y, suiviChien);
+
+  if (phase !== "fini") {
+    ctx.save();
+    ctx.translate(chien.x * u, chien.y * u);
+    ctx.rotate(chien.angle);
+    ctx.drawImage(
+      imageChien,
+      (-tailleChien / 2) * u,
+      (-tailleChien / 2) * u,
+      tailleChien * u,
+      tailleChien * u,
+    );
+    ctx.restore();
   }
 }
